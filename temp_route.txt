@@ -1,0 +1,12 @@
+﻿# ============ TEST ROUTE FOR ADA ============
+
+@app.route('/ada_test')
+def ada_test():
+    if 'user_id' not in session:
+        return redirect(url_for('login'))
+    
+    test_data = [
+        {'jina': 'Maria John', 'sauti': 'Soprano', 'deni': 5000},
+        {'jina': 'Anna Peter', 'sauti': 'Alto', 'deni': 0},
+    ]
+    return render_template('ada.html', ada_records=test_data, total_kiasi=10000, total_kilolipwa=5000, total_deni=5000, total_penalty=0, payment_history=[], current_mwezi='Mei', current_mwaka=2026, settings={'kiasi_kwa_mwezi':5000})

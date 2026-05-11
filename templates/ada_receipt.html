@@ -1,0 +1,24 @@
+﻿{% extends "base.html" %}
+
+{% block title %}Receipt ya Malipo{% endblock %}
+
+{% block content %}
+<style>@media print{.no-print{display:none;}}</style>
+<div style="max-width:500px; margin:20px auto; background:white; border-radius:20px; overflow:hidden;">
+    <div style="background:linear-gradient(135deg,#1a2a6e,#2a3a7e); color:#FFD700; text-align:center; padding:25px;">
+        <h2>🎵 KWAYA MT. BONIFASI</h2>
+        <p>Parokia ya Moyo Mtakatifu Wa Yesu, Sombetini</p>
+    </div>
+    <div style="padding:25px;">
+        <div style="display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px dashed #ddd;"><strong>Receipt No:</strong> {{ payment.receipt_no }}</div>
+        <div style="display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px dashed #ddd;"><strong>Tarehe:</strong> {{ payment.tarehe }}</div>
+        <div style="display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px dashed #ddd;"><strong>Mwanakwaya:</strong> {{ payment.jina }}</div>
+        <div style="display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px dashed #ddd;"><strong>Sauti:</strong> {{ payment.sauti }}</div>
+        <div style="display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px dashed #ddd;"><strong>Simu:</strong> {{ payment.simu }}</div>
+        <div style="display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px dashed #ddd;"><strong>Mwezi:</strong> {{ payment.mwezi }} {{ payment.mwaka }}</div>
+        <div style="background:#f8f9fa; padding:15px; border-radius:12px; margin-top:15px; text-align:center;"><strong style="font-size:18px;">KIASI: TSh {{ "%.0f"|format(payment.kiasi) }}</strong></div>
+        <div style="text-align:center; margin-top:20px; font-size:12px; color:#888;">"Utukufu wa Mungu kwa sauti za malaika"<br>Asante kwa malipo!</div>
+    </div>
+</div>
+<div style="text-align:center; margin-bottom:30px;"><button onclick="window.print()" class="no-print" style="background:#1a2a6e; color:white; padding:10px 25px; border:none; border-radius:30px; cursor:pointer;">🖨️ Chapisha</button> <a href="/ada" class="no-print" style="background:#6c757d; color:white; padding:10px 25px; border-radius:30px; text-decoration:none;">◀ Rudi</a></div>
+{% endblock %}
