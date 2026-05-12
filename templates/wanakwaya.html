@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 
 {% block title %}Wanakwaya - Kwaya Mt. Bonifasi{% endblock %}
 
@@ -351,26 +351,24 @@
         color: #1a2a6e;
     }
     
-    /* Row 3: Contact Details - Simu and Anwani in ONE ROW horizontally */
+    /* Row 3: Contact Details */
     .member-row-3 {
         padding: 10px 15px;
         display: flex;
-        flex-direction: row;
-        gap: 15px;
-        flex-wrap: wrap;
+        flex-direction: column;
+        gap: 6px;
     }
     
     .member-detail {
         display: flex;
         align-items: center;
-        gap: 6px;
+        gap: 8px;
         color: #666;
         font-size: 12px;
-        flex: 1;
     }
     
     .member-detail i {
-        width: 20px;
+        width: 24px;
         color: #FFD700;
         font-style: normal;
     }
@@ -620,10 +618,6 @@
         .details-grid {
             grid-template-columns: 1fr;
         }
-        .member-row-3 {
-            flex-direction: column;
-            gap: 8px;
-        }
     }
 </style>
 
@@ -726,32 +720,8 @@
                     </select>
                 </div>
                 <div class="form-group">
-                    <label>🏠 Anwani (Kata/Sehemu - Arusha Mjini)</label>
-                    <select id="anwani" name="anwani">
-                        <option value="">-- Chagua Anwani --</option>
-                        <option value="Sombetini">Sombetini</option>
-                        <option value="Kijenge">Kijenge</option>
-                        <option value="Kaloleni">Kaloleni</option>
-                        <option value="Njiro">Njiro</option>
-                        <option value="Sekei">Sekei</option>
-                        <option value="Tengeru">Tengeru</option>
-                        <option value="Kimandolu">Kimandolu</option>
-                        <option value="Themi">Themi</option>
-                        <option value="Levolosi">Levolosi</option>
-                        <option value="Baraa">Baraa</option>
-                        <option value="Olmirani">Olmirani</option>
-                        <option value="Moshono">Moshono</option>
-                        <option value="Kati (Town)">Kati (Town)</option>
-                        <option value="Uzunguni">Uzunguni</option>
-                        <option value="Ngaramtoni">Ngaramtoni</option>
-                        <option value="Sakina">Sakina</option>
-                        <option value="Mianzini">Mianzini</option>
-                        <option value="Elerai">Elerai</option>
-                        <option value="Olasiti">Olasiti</option>
-                        <option value="Nkoanrua">Nkoanrua</option>
-                        <option value="Mlangarini">Mlangarini</option>
-                        <option value="Engutoto">Engutoto</option>
-                    </select>
+                    <label>🏠 Anwani</label>
+                    <input type="text" id="anwani" name="anwani" placeholder="Mfano: Sombetini, Arusha">
                 </div>
                 <button type="submit" class="btn-submit">💾 Hifadhi Mwanakwaya</button>
             </form>
@@ -902,45 +872,14 @@
         }, 3000);
     }
     
-    function toggleVoice(voice) {
-        voiceStates[voice] = !voiceStates[voice];
-        const section = document.getElementById(`${voice}Section`);
-        const btn = document.querySelector(`.voice-toggle-btn[data-voice="${voice}"]`);
-        
-        if (section) {
-            if (voiceStates[voice]) {
-                section.classList.remove('hidden');
-                if (btn) btn.classList.add('active');
-            } else {
-                section.classList.add('hidden');
-                if (btn) btn.classList.remove('active');
-            }
-        }
-    }
-    
-    function showAllVoices() {
-        ['Soprano', 'Alto', 'Tenor', 'Bass'].forEach(voice => {
-            voiceStates[voice] = true;
-            const section = document.getElementById(`${voice}Section`);
-            const btn = document.querySelector(`.voice-toggle-btn[data-voice="${voice}"]`);
-            if (section) section.classList.remove('hidden');
-            if (btn) btn.classList.add('active');
-        });
-    }
-    
-    function hideAllVoices() {
-        ['Soprano', 'Alto', 'Tenor', 'Bass'].forEach(voice => {
-            voiceStates[voice] = false;
-            const section = document.getElementById(`${voice}Section`);
-            const btn = document.querySelector(`.voice-toggle-btn[data-voice="${voice}"]`);
-            if (section) section.classList.add('hidden');
-            if (btn) btn.classList.remove('active');
-        });
-    }
-    
     async function viewDetails(id) {
         const member = wanakwayaData.find(m => m.id === id);
+        
         if (member) {
+            const totalFees = member.total_fees || 0;
+            const paidFees = member.paid_fees || 0;
+            const debt = totalFees - paidFees;
+            
             document.getElementById('viewDetails').innerHTML = `
                 <div class="details-grid">
                     <div class="detail-item"><div class="detail-label">Member Number</div><div class="detail-value">#${member.member_number || 'N/A'}</div></div>
@@ -955,15 +894,15 @@
                     <h4>💰 Taarifa za Kifedha</h4>
                     <div class="detail-item" style="background: rgba(255,255,255,0.1); margin-bottom: 8px;">
                         <div class="detail-label">Jumla ya Ada za Mwaka</div>
-                        <div class="detail-value">TSh ${(member.total_fees || 0).toLocaleString()}</div>
+                        <div class="detail-value">TSh ${(totalFees || 0).toLocaleString()}</div>
                     </div>
                     <div class="detail-item" style="background: rgba(255,255,255,0.1); margin-bottom: 8px;">
                         <div class="detail-label">Ada Zilizolipwa</div>
-                        <div class="detail-value">TSh ${(member.paid_fees || 0).toLocaleString()}</div>
+                        <div class="detail-value">TSh ${(paidFees || 0).toLocaleString()}</div>
                     </div>
                     <div class="detail-item" style="background: rgba(255,255,255,0.1);">
                         <div class="detail-label">Madeni</div>
-                        <div class="detail-value">TSh ${((member.total_fees || 0) - (member.paid_fees || 0)).toLocaleString()}</div>
+                        <div class="detail-value">TSh ${(debt || 0).toLocaleString()}</div>
                     </div>
                 </div>
             `;
@@ -1008,6 +947,42 @@
     
     function closeViewModal() {
         document.getElementById('viewModal').classList.remove('active');
+    }
+    
+    function toggleVoice(voice) {
+        voiceStates[voice] = !voiceStates[voice];
+        const section = document.getElementById(`${voice}Section`);
+        const btn = document.querySelector(`.voice-toggle-btn[data-voice="${voice}"]`);
+        
+        if (section) {
+            if (voiceStates[voice]) {
+                section.classList.remove('hidden');
+                if (btn) btn.classList.add('active');
+            } else {
+                section.classList.add('hidden');
+                if (btn) btn.classList.remove('active');
+            }
+        }
+    }
+    
+    function showAllVoices() {
+        for (const voice of ['Soprano', 'Alto', 'Tenor', 'Bass']) {
+            voiceStates[voice] = true;
+            const section = document.getElementById(`${voice}Section`);
+            const btn = document.querySelector(`.voice-toggle-btn[data-voice="${voice}"]`);
+            if (section) section.classList.remove('hidden');
+            if (btn) btn.classList.add('active');
+        }
+    }
+    
+    function hideAllVoices() {
+        for (const voice of ['Soprano', 'Alto', 'Tenor', 'Bass']) {
+            voiceStates[voice] = false;
+            const section = document.getElementById(`${voice}Section`);
+            const btn = document.querySelector(`.voice-toggle-btn[data-voice="${voice}"]`);
+            if (section) section.classList.add('hidden');
+            if (btn) btn.classList.remove('active');
+        }
     }
     
     function resetFilters() {

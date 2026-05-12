@@ -385,42 +385,42 @@
     }
     
     async function submitPayment() {
-        let amount = parseFloat(document.getElementById('paymentAmount').value);
-        let note = document.getElementById('paymentNote')?.value || 'Malipo ya ada';
-        
-        if (isNaN(amount) || amount <= 0) {
-            alert('Tafadhali weka kiasi sahihi cha kulipa');
-            return;
-        }
-        
-        document.getElementById('modalBody').innerHTML = '<div style="text-align:center; padding:40px;">⏳ Inachakata malipo yako...</div>';
-        
-        const response = await fetch('/api/ada/pay_month', {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({
-                member_id: currentMemberId,
-                mwaka: currentYear,
-                mwezi: currentMonth,
-                kiasi: amount,
-                maelezo: note
-            })
-        });
-        
-        const result = await response.json();
-        
-        if (result.success) {
-            alert(`✅ ${result.message}`);
-            if (result.receipt_no) {
-                window.open(`/ada/receipt/${result.receipt_no}`, '_blank');
-            }
-            closePaymentModal();
-            location.reload();
-        } else {
-            alert('❌ Kuna tatizo: ' + (result.message || 'Jaribu tena'));
-            viewMonth(currentMemberId, currentYear, currentMonth, currentMemberName, currentMemberVoice, currentMemberNumber);
-        }
+    let amount = parseFloat(document.getElementById('paymentAmount').value);
+    let note = document.getElementById('paymentNote')?.value || 'Malipo ya ada';
+    
+    if (isNaN(amount) || amount <= 0) {
+        alert('Tafadhali weka kiasi sahihi cha kulipa');
+        return;
     }
+    
+    document.getElementById('modalBody').innerHTML = '<div style="text-align:center; padding:40px;">⏳ Inachakata malipo yako...</div>';
+    
+    const response = await fetch('/api/ada/pay_month', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+            member_id: currentMemberId,
+            mwaka: currentYear,
+            mwezi: currentMonth,
+            kiasi: amount,
+            maelezo: note
+        })
+    });
+    
+    const result = await response.json();
+    
+    if (result.success) {
+        closePaymentModal();
+        alert(`✅ ${result.message}`);
+        
+        // DON'T open receipt window at all
+        // Just reload the calendar page directly
+        window.location.replace(`/ada/calendar?year=${currentYear}`);
+    } else {
+        alert('❌ Kuna tatizo: ' + (result.message || 'Jaribu tena'));
+        viewMonth(currentMemberId, currentYear, currentMonth, currentMemberName, currentMemberVoice, currentMemberNumber);
+    }
+}
     
     async function openSettingsModal() {
         document.getElementById('settingsModal').classList.add('active');
@@ -509,7 +509,8 @@
         }
     }
     
-    function closePaymentModal() { document.getElementById('paymentModal').classList.remove('active'); }
+    function closePaymentModal() { 
+    document.getElementById('paymentModal').classList.remove('active'); }
     function closeSettingsModal() { document.getElementById('settingsModal').classList.remove('active'); }
     function closeStatsModal() { document.getElementById('statsModal').classList.remove('active'); }
     

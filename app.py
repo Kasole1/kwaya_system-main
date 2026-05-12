@@ -1,4 +1,4 @@
-from flask import Flask, render_template, request, redirect, url_for, flash, session, jsonify
+﻿from flask import Flask, render_template, request, redirect, url_for, flash, session, jsonify
 from datetime import datetime, timedelta
 import sqlite3
 import json
@@ -237,7 +237,7 @@ def init_db():
         if not admin:
             conn.execute("INSERT INTO watumiaji (username, password, role) VALUES (?, ?, ?)",
                         ('admin', generate_password_hash('admin123'), 'admin'))
-            print("✅ Admin created!")
+            print("âœ… Admin created!")
         
         # Ongeza wanakwaya wa mfano kama hakuna
         waliopo = conn.execute("SELECT COUNT(*) as idadi FROM wanakwaya").fetchone()
@@ -257,7 +257,7 @@ def init_db():
                 conn.execute("INSERT INTO wanakwaya (jina, simu, sauti, anwani, status) VALUES (?, ?, ?, ?, ?)", w)
         
         conn.commit()
-        print("✅ Database ready!")
+        print("âœ… Database ready!")
 
 init_db()
 
@@ -630,8 +630,6 @@ def mahudhurio_simple():
 
 # ============ MAHUDHURIO DETAILED ROUTES ============
 
-# ============ MAHUDHURIO DETAILED ROUTES ============
-
 @app.route('/mahudhurio')
 def mahudhurio_enhanced():
     if 'user_id' not in session:
@@ -669,6 +667,7 @@ def mahudhurio_enhanced():
                          current_event=current_event,
                          penalty_settings=penalty_settings,
                          attendance=attendance)
+
 @app.route('/api/mahudhurio/update', methods=['POST'])
 def api_update_attendance():
     if 'user_id' not in session:
@@ -690,13 +689,18 @@ def api_update_attendance():
             settings = {'penalty_utoro': 20000, 'penalty_kwa_dakika': 1000, 'siku_za_kudouble': 10}
         
         penalty = 0
+        penalty_type = None
+        
         if status == 'absent':
             penalty = settings['penalty_utoro']
-        elif status == 'late':
+            penalty_type = 'utoro'
+        elif status == 'late' and dakika_chelewa > 0:
             penalty = dakika_chelewa * settings['penalty_kwa_dakika']
+            penalty_type = 'chelewa'
         
         double_date = (datetime.now() + timedelta(days=settings['siku_za_kudouble'])).strftime('%Y-%m-%d')
         
+        # Update or insert into mahudhurio_detailed
         existing = conn.execute('''SELECT * FROM mahudhurio_detailed 
                                    WHERE mwanakwaya_id = ? AND tarehe = ? AND tukio = ?''',
                                (member_id, today, tukio)).fetchone()
@@ -711,6 +715,33 @@ def api_update_attendance():
                             (mwanakwaya_id, mwanakwaya_jina, sauti, tukio, tarehe, status, dakika_chelewa, penalty, tarehe_penalty_double)
                             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)''',
                         (member_id, member_name, sauti, tukio, today, status, dakika_chelewa, penalty, double_date))
+        
+        # MUHIMU: Save to mahudhurio_penalties table
+        if penalty > 0:
+            existing_penalty = conn.execute('''
+                SELECT id FROM mahudhurio_penalties 
+                WHERE member_id = ? AND tukio = ? AND tarehe_penalty = ?
+            ''', (member_id, tukio, today)).fetchone()
+            
+            if existing_penalty:
+                conn.execute('''
+                    UPDATE mahudhurio_penalties 
+                    SET penalty_amount = ?, penalty_type = ?, remaining_amount = ?, imelipwa = 0
+                    WHERE id = ?
+                ''', (penalty, penalty_type, penalty, existing_penalty['id']))
+            else:
+                conn.execute('''
+                    INSERT INTO mahudhurio_penalties 
+                    (member_id, penalty_amount, penalty_type, tukio, tarehe_penalty, imelipwa, remaining_amount)
+                    VALUES (?, ?, ?, ?, ?, 0, ?)
+                ''', (member_id, penalty, penalty_type, tukio, today, penalty))
+        else:
+            # If status changed to present, check if there was a penalty and mark it as paid
+            conn.execute('''
+                UPDATE mahudhurio_penalties 
+                SET imelipwa = 1, remaining_amount = 0
+                WHERE member_id = ? AND tukio = ? AND tarehe_penalty = ? AND imelipwa = 0
+            ''', (member_id, tukio, today))
         
         conn.commit()
     
@@ -801,17 +832,6 @@ def api_get_member_attendance(id):
             'days_since_last_penalty': days_since,
             'should_be_suspended': days_since >= 30 and total_penalty > 0
         })
-
-@app.route('/api/mahudhurio/pay/<int:id>', methods=['POST'])
-def api_pay_penalty(id):
-    if 'user_id' not in session:
-        return jsonify({'success': False, 'message': 'Unauthorized'}), 401
-    
-    with get_db() as conn:
-        conn.execute("UPDATE mahudhurio_detailed SET imelipwa = 1 WHERE id = ?", (id,))
-        conn.commit()
-    
-    return jsonify({'success': True})
 
 # ============ RATIBA EVENTS ROUTES ============
 
@@ -1883,10 +1903,280 @@ def api_update_settings():
 
 # ============ RUN APP ============
 
+
+@app.route('/api/wanakwaya/details/<int:id>')
+def api_wanakwaya_details(id):
+    if 'user_id' not in session:
+        return jsonify({'error': 'Not logged in'}), 401
+    
+    with get_db() as conn:
+        member = conn.execute('''
+            SELECT w.*, 
+                   COALESCE(SUM(a.kiasi_kinachotakiwa), 0) as total_fees,
+                   COALESCE(SUM(m.kiasi), 0) as paid_fees
+            FROM wanakwaya w
+            LEFT JOIN ada_monthly a ON a.mwanakwaya_id = w.id AND a.mwaka = strftime('%Y', 'now')
+            LEFT JOIN ada_malipo m ON m.mwanakwaya_id = w.id
+            WHERE w.id = ?
+            GROUP BY w.id
+        ''', (id,)).fetchone()
+        
+        if member:
+            return jsonify(dict(member))
+        return jsonify({'error': 'Member not found'}), 404
+
+# ========== PENALTY LIST APIs ==========
+
+@app.route('/api/mahudhurio/pay/<int:penalty_id>', methods=['POST'])
+def api_pay_penalty_by_id(penalty_id):
+    if 'user_id' not in session:
+        return jsonify({'success': False, 'message': 'Unauthorized'}), 401
+    
+    with get_db() as conn:
+        # Get penalty details
+        penalty = conn.execute('''
+            SELECT p.*, w.jina, w.sauti 
+            FROM mahudhurio_penalties p
+            JOIN wanakwaya w ON p.member_id = w.id
+            WHERE p.id = ?
+        ''', (penalty_id,)).fetchone()
+        
+        if not penalty:
+            return jsonify({'success': False, 'message': 'Penalty haipatikani'}), 404
+        
+        if penalty['imelipwa'] == 1:
+            return jsonify({'success': False, 'message': 'Penalty hii tayari imelipwa'}), 400
+        
+        # Lipa penalty nzima
+        amount = penalty['remaining_amount'] if penalty['remaining_amount'] > 0 else penalty['penalty_amount']
+        receipt_no = f'PNL-{datetime.now().strftime("%Y%m%d%H%M%S")}-{penalty["member_id"]}'
+        
+        # Update penalty
+        conn.execute('''
+            UPDATE mahudhurio_penalties 
+            SET remaining_amount = 0, imelipwa = 1
+            WHERE id = ?
+        ''', (penalty_id,))
+        
+        # Record payment
+        conn.execute('''
+            INSERT INTO penalty_payments (penalty_id, member_id, amount, note, receipt_no, tarehe)
+            VALUES (?, ?, ?, ?, ?, date('now'))
+        ''', (penalty_id, penalty['member_id'], amount, f'Malipo kamili ya penalty', receipt_no))
+        
+        # Record in mapato
+        conn.execute('''
+            INSERT INTO mapato (chanzo, kiasi, maelezo, tarehe)
+            VALUES (?, ?, ?, date('now'))
+        ''', (f'Penalty - {receipt_no}', amount, f'Malipo ya penalty kutoka member #{penalty["member_id"]}'))
+        
+        conn.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': f'Penalty imelipwa kikamilifu! TSh {amount:,.0f}',
+            'receipt_no': receipt_no
+        })
+@app.route('/api/mahudhurio/penalty_list')
+def api_penalty_list():
+    if 'user_id' not in session:
+        return jsonify({'success': False, 'error': 'Not logged in'})
+    
+    with get_db() as conn:
+        # First, clean up any duplicate penalties
+        conn.execute('''
+            DELETE FROM mahudhurio_penalties 
+            WHERE id NOT IN (
+                SELECT MIN(id) 
+                FROM mahudhurio_penalties 
+                GROUP BY member_id, tarehe_penalty, tukio
+            )
+        ''')
+        conn.commit()
+        
+        # Get all active penalties grouped properly
+        penalties = conn.execute('''
+            SELECT 
+                p.id as penalty_id,
+                p.member_id,
+                p.penalty_amount,
+                p.penalty_type,
+                p.tukio,
+                p.tarehe_penalty,
+                p.remaining_amount,
+                w.jina,
+                w.sauti,
+                CAST((julianday('now') - julianday(p.tarehe_penalty)) AS INTEGER) as days_passed,
+                (10 - CAST((julianday('now') - julianday(p.tarehe_penalty)) AS INTEGER)) as days_until_double
+            FROM mahudhurio_penalties p
+            JOIN wanakwaya w ON p.member_id = w.id
+            WHERE (p.imelipwa = 0 OR p.imelipwa IS NULL)
+                AND (p.remaining_amount > 0 OR p.remaining_amount IS NULL)
+            GROUP BY p.member_id, p.tukio
+            ORDER BY p.tarehe_penalty DESC
+        ''').fetchall()
+        
+        all_penalties = []
+        for p in penalties:
+            remaining = p['remaining_amount'] if p['remaining_amount'] and p['remaining_amount'] > 0 else p['penalty_amount']
+            
+            # Generate member number
+            voice = p['sauti']
+            prefix = {'Soprano': 'S', 'Alto': 'A', 'Tenor': 'T', 'Bass': 'B'}.get(voice, 'X')
+            count = conn.execute("SELECT COUNT(*) as c FROM wanakwaya WHERE sauti = ? AND id <= ? AND status = 'active'", (voice, p['member_id'])).fetchone()
+            member_number = f"{prefix}{str(count['c']).zfill(3)}"
+            
+            days_until = p['days_until_double']
+            if days_until is None:
+                days_until = 10
+            elif days_until < 0:
+                days_until = 0
+            
+            all_penalties.append({
+                'penalty_id': p['penalty_id'],
+                'member_id': p['member_id'],
+                'jina': p['jina'],
+                'sauti': p['sauti'],
+                'member_number': member_number,
+                'penalty_amount': p['penalty_amount'],
+                'penalty_type': p['penalty_type'],
+                'tukio': p['tukio'],
+                'tarehe_penalty': p['tarehe_penalty'],
+                'days_until_double': days_until,
+                'remaining_amount': remaining
+            })
+        
+        return jsonify({
+            'success': True,
+            'penalties': all_penalties
+        })
+
+@app.route('/api/mahudhurio/pay_penalty', methods=['POST'])
+def api_pay_penalty():
+    if 'user_id' not in session:
+        return jsonify({'success': False, 'error': 'Not logged in'})
+    
+    data = request.json
+    penalty_id = data.get('penalty_id')
+    member_id = data.get('member_id')
+    amount = float(data.get('amount', 0))
+    note = data.get('note', 'Malipo ya penalty')
+    
+    if amount <= 0:
+        return jsonify({'success': False, 'message': 'Kiasi lazima kiwe kikubwa kuliko sifuri'})
+    
+    with get_db() as conn:
+        # First check if penalty exists in mahudhurio_penalties
+        penalty = conn.execute('''
+            SELECT id, penalty_amount, remaining_amount, imelipwa, member_id
+            FROM mahudhurio_penalties 
+            WHERE id = ?
+        ''', (penalty_id,)).fetchone()
+        
+        if not penalty:
+            return jsonify({'success': False, 'message': 'Penalty haipatikani kwenye database'})
+        
+        if penalty['imelipwa'] == 1:
+            return jsonify({'success': False, 'message': 'Penalty hii tayari imelipwa'})
+        
+        remaining = penalty['remaining_amount'] or penalty['penalty_amount']
+        
+        if amount >= remaining:
+            new_remaining = 0
+            imelipwa = 1
+            message = f'Penalty imelipwa kikamilifu! TSh {amount:,.0f}'
+        else:
+            new_remaining = remaining - amount
+            imelipwa = 0
+            message = f'Malipo ya TSh {amount:,.0f} yamepokelewa. Deni lililobaki: TSh {new_remaining:,.0f}'
+        
+        # Update mahudhurio_penalties
+        conn.execute('''
+            UPDATE mahudhurio_penalties 
+            SET remaining_amount = ?, imelipwa = ?
+            WHERE id = ?
+        ''', (new_remaining, imelipwa, penalty_id))
+        
+        # Generate receipt
+        receipt_no = f'PNL-{datetime.now().strftime("%Y%m%d%H%M%S")}-{member_id}'
+        
+        # Record payment
+        conn.execute('''
+            INSERT INTO penalty_payments (penalty_id, member_id, amount, note, receipt_no, tarehe)
+            VALUES (?, ?, ?, ?, ?, date('now'))
+        ''', (penalty_id, member_id, amount, note, receipt_no))
+        
+        # Record in mapato
+        conn.execute('''
+            INSERT INTO mapato (chanzo, kiasi, maelezo, tarehe)
+            VALUES (?, ?, ?, date('now'))
+        ''', (f'Penalty - {receipt_no}', amount, f'Malipo ya penalty kutoka member #{member_id}'))
+        
+        conn.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': message,
+            'remaining': new_remaining,
+            'receipt_no': receipt_no
+        })
+
+@app.route('/api/mahudhurio/frequent_offenders')
+def api_frequent_offenders():
+    if 'user_id' not in session:
+        return jsonify({'success': False, 'error': 'Not logged in'})
+    
+    with get_db() as conn:
+        offenders_by_voice = {}
+        voices = ['Soprano', 'Alto', 'Tenor', 'Bass']
+        
+        for voice in voices:
+            # Get from mahudhurio_penalties
+            offenders = conn.execute('''
+                SELECT 
+                    w.id,
+                    w.jina,
+                    w.sauti,
+                    COUNT(p.id) as offence_count,
+                    SUM(p.penalty_amount) as total_penalty,
+                    SUM(p.remaining_amount) as remaining_debt
+                FROM wanakwaya w
+                JOIN mahudhurio_penalties p ON w.id = p.member_id
+                WHERE w.sauti = ? AND p.imelipwa = 0
+                GROUP BY w.id
+                ORDER BY offence_count DESC, remaining_debt DESC
+                LIMIT 5
+            ''', (voice,)).fetchall()
+            
+            # If no penalties in mahudhurio_penalties, check mahudhurio_detailed
+            if len(offenders) == 0:
+                offenders = conn.execute('''
+                    SELECT 
+                        w.id,
+                        w.jina,
+                        w.sauti,
+                        COUNT(d.id) as offence_count,
+                        SUM(d.penalty) as total_penalty,
+                        SUM(d.penalty) as remaining_debt
+                    FROM wanakwaya w
+                    JOIN mahudhurio_detailed d ON w.id = d.mwanakwaya_id
+                    WHERE w.sauti = ? AND d.penalty > 0 AND d.penalty IS NOT NULL
+                    GROUP BY w.id
+                    ORDER BY offence_count DESC, remaining_debt DESC
+                    LIMIT 5
+                ''', (voice,)).fetchall()
+            
+            offenders_by_voice[voice] = [dict(o) for o in offenders]
+        
+        return jsonify({
+            'success': True,
+            'offenders': offenders_by_voice
+        })
+
 if __name__ == '__main__':
     print("\n" + "="*50)
-    print("🚀 MFUMO WA KWAYA MT. BONIFASI")
-    print("📍 http://127.0.0.1:5000")
-    print("👤 admin | 🔑 admin123")
+    print("ðŸš€ MFUMO WA KWAYA MT. BONIFASI")
+    print("ðŸ“ http://127.0.0.1:5000")
+    print("ðŸ‘¤ admin | ðŸ”‘ admin123")
     print("="*50 + "\n")
     app.run(debug=True, port=5000)
