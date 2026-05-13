@@ -1,14 +1,19 @@
-﻿__pycache__/
-*.pyc
-kwaya.db
-*.db
-*.log
-.env
-.venv
+﻿# Python
+__pycache__/
+*.py[cod]
+*.so
+.Python
+env/
 venv/
-static/uploads/*
-!static/uploads/.gitkeep
-*.bak
-*.backup
-app_backup*.py
-backup_*/
+*.db-journal
+
+# Database (tunaweza kuweka database kwa sababu ni muhimu)
+# kwaya.db - tunaweka kwa backup
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# Logs
+*.log

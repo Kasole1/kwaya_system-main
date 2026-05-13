@@ -204,6 +204,60 @@ def init_db():
             tarehe DATE DEFAULT CURRENT_DATE
         )''')
         
+        # Mahudhurio penalties
+        conn.execute('''CREATE TABLE IF NOT EXISTS mahudhurio_penalties (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            member_id INTEGER NOT NULL,
+            penalty_amount REAL DEFAULT 0,
+            penalty_type TEXT,
+            tukio TEXT,
+            tarehe_penalty DATE DEFAULT CURRENT_DATE,
+            imelipwa INTEGER DEFAULT 0,
+            remaining_amount REAL DEFAULT 0,
+            FOREIGN KEY (member_id) REFERENCES wanakwaya(id)
+        )''')
+        
+        # Penalty payments
+        conn.execute('''CREATE TABLE IF NOT EXISTS penalty_payments (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            penalty_id INTEGER NOT NULL,
+            member_id INTEGER NOT NULL,
+            amount REAL NOT NULL,
+            note TEXT,
+            receipt_no TEXT,
+            tarehe DATE DEFAULT CURRENT_DATE,
+            FOREIGN KEY (penalty_id) REFERENCES mahudhurio_penalties(id),
+            FOREIGN KEY (member_id) REFERENCES wanakwaya(id)
+        )''')
+        
+        # Mapato sources
+        conn.execute('''CREATE TABLE IF NOT EXISTS mapato_sources (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT UNIQUE NOT NULL,
+            color TEXT DEFAULT '#1a2a6e',
+            target REAL DEFAULT 0,
+            description TEXT,
+            icon TEXT DEFAULT '💰',
+            created_at DATE DEFAULT CURRENT_DATE
+        )''')
+        
+        # Mapato records
+        conn.execute('''CREATE TABLE IF NOT EXISTS mapato_records (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            source_id INTEGER NOT NULL,
+            amount REAL NOT NULL,
+            date DATE DEFAULT CURRENT_DATE,
+            note TEXT,
+            FOREIGN KEY (source_id) REFERENCES mapato_sources(id)
+        )''')
+        
+        # System settings
+        conn.execute('''CREATE TABLE IF NOT EXISTS system_settings (
+            key TEXT PRIMARY KEY,
+            value TEXT,
+            updated_at DATE DEFAULT CURRENT_DATE
+        )''')
+        
         # Insert default penalty settings if not exists
         default_settings = [
             ('Misa', 20000, 1000, 10),
@@ -217,8 +271,25 @@ def init_db():
             ('Dominica', 10000, 800, 10)
         ]
         for setting in default_settings:
-            conn.execute('''INSERT OR IGNORE INTO penalty_settings (tukio, penalty_utoro, penalty_kwa_dakika, siku_za_kudouble)
-                        VALUES (?, ?, ?, ?)''', setting)
+            conn.execute("INSERT OR IGNORE INTO penalty_settings (tukio, penalty_utoro, penalty_kwa_dakika, siku_za_kudouble) VALUES (?, ?, ?, ?)", setting)
+        
+        # Insert default mapato sources
+        default_sources = [
+            ('Ada za Kwaya', '#1a2a6e', 5000000, 'Ada za kila mwezi kwa wanakwaya', '💰'),
+            ('Penalty (Utoro)', '#dc3545', 2000000, 'Faini za kutokuhudhuria (Mtoro)', '❌'),
+            ('Penalty (Chelewa)', '#fd7e14', 1000000, 'Faini za kuchelewa', '⏱️'),
+            ('Wafadhili', '#28a745', 3000000, 'Michango kutoka kwa wafadhili', '🤝'),
+            ('Mauzo (T-Shirts)', '#17a2b8', 1500000, 'Mauzo ya T-Shirts', '👕'),
+            ('Mauzo (CD/DVD)', '#9b59b6', 500000, 'Mauzo ya CD na DVD', '💿'),
+            ('Digital Platforms', '#e83e8c', 1000000, 'YouTube, Spotify, TikTok', '📱'),
+            ('Marafiki wa Kwaya', '#20c997', 1000000, 'Michango ya marafiki', '👥'),
+            ('Faini za Nidhamu', '#6f42c1', 500000, 'Faini za mashauri ya nidhamu', '⚖️')
+        ]
+        for source in default_sources:
+            conn.execute("INSERT OR IGNORE INTO mapato_sources (name, color, target, description, icon) VALUES (?, ?, ?, ?, ?)", source)
+        
+        # Insert default global target
+        conn.execute("INSERT OR IGNORE INTO system_settings (key, value) VALUES ('global_target', '10000000')")
         
         # Check if current_event has data
         current = conn.execute("SELECT * FROM current_event").fetchone()
@@ -229,15 +300,13 @@ def init_db():
         existing_settings = conn.execute("SELECT * FROM ada_settings LIMIT 1").fetchone()
         if not existing_settings:
             now = datetime.now()
-            conn.execute('''INSERT INTO ada_settings (kiasi_kwa_mwezi, tarehe_penalty, penalty_asilimia, mwaka, mwezi, imeanzishwa)
-                        VALUES (?, ?, ?, ?, ?, ?)''', (5000, 15, 10, now.year, now.month, now.date()))
+            conn.execute("INSERT INTO ada_settings (kiasi_kwa_mwezi, tarehe_penalty, penalty_asilimia, mwaka, mwezi, imeanzishwa) VALUES (?, ?, ?, ?, ?, ?)", (5000, 15, 10, now.year, now.month, now.date()))
         
         # Ongeza admin default
         admin = conn.execute("SELECT * FROM watumiaji WHERE username = 'admin'").fetchone()
         if not admin:
-            conn.execute("INSERT INTO watumiaji (username, password, role) VALUES (?, ?, ?)",
-                        ('admin', generate_password_hash('admin123'), 'admin'))
-            print("âœ… Admin created!")
+            conn.execute("INSERT INTO watumiaji (username, password, role) VALUES (?, ?, ?)", ('admin', generate_password_hash('admin123'), 'admin'))
+            print("✅ Admin created!")
         
         # Ongeza wanakwaya wa mfano kama hakuna
         waliopo = conn.execute("SELECT COUNT(*) as idadi FROM wanakwaya").fetchone()
@@ -257,7 +326,7 @@ def init_db():
                 conn.execute("INSERT INTO wanakwaya (jina, simu, sauti, anwani, status) VALUES (?, ?, ?, ?, ?)", w)
         
         conn.commit()
-        print("âœ… Database ready!")
+        print("✅ Database ready!")
 
 init_db()
 
@@ -305,9 +374,7 @@ def dashboard():
     with get_db() as conn:
         wanakwaya_count = conn.execute("SELECT COUNT(*) as count FROM wanakwaya WHERE status = 'active'").fetchone()
     
-    return render_template('dashboard.html', 
-                         wanakwaya_count=wanakwaya_count['count'],
-                         username=session['username'])
+    return render_template('dashboard.html', wanakwaya_count=wanakwaya_count['count'], username=session['username'])
 
 # ============ KWAYA YETU ROUTES ============
 
@@ -462,9 +529,7 @@ def api_wanakwaya():
             prefix = {'Soprano': 'S', 'Alto': 'A', 'Tenor': 'T', 'Bass': 'B'}.get(w['sauti'], 'X')
             member_number = f"{prefix}{str(voice_current[w['sauti']]).zfill(3)}"
             
-            # Get ada debt info
-            total_debt = conn.execute('''SELECT SUM(jumla_ya_deni) as total FROM ada_monthly 
-                                        WHERE mwanakwaya_id = ? AND imelipwa < 1''', (w['id'],)).fetchone()
+            total_debt = conn.execute("SELECT SUM(jumla_ya_deni) as total FROM ada_monthly WHERE mwanakwaya_id = ? AND imelipwa < 1", (w['id'],)).fetchone()
             
             result.append({
                 'id': w['id'],
@@ -494,11 +559,9 @@ def api_save_wanakwaya():
     
     with get_db() as conn:
         if member_id:
-            conn.execute("UPDATE wanakwaya SET jina=?, simu=?, sauti=?, anwani=? WHERE id=?",
-                        (jina, simu, sauti, anwani, member_id))
+            conn.execute("UPDATE wanakwaya SET jina=?, simu=?, sauti=?, anwani=? WHERE id=?", (jina, simu, sauti, anwani, member_id))
         else:
-            conn.execute("INSERT INTO wanakwaya (jina, simu, sauti, anwani, status) VALUES (?, ?, ?, ?, 'active')",
-                        (jina, simu, sauti, anwani))
+            conn.execute("INSERT INTO wanakwaya (jina, simu, sauti, anwani, status) VALUES (?, ?, ?, ?, 'active')", (jina, simu, sauti, anwani))
         conn.commit()
     return jsonify({'success': True, 'message': 'Mwanakwaya amehifadhiwa kikamilifu'})
 
@@ -551,8 +614,7 @@ def wanakwaya():
         anwani = request.form.get('anwani', '')
         
         with get_db() as conn:
-            conn.execute("INSERT INTO wanakwaya (jina, simu, sauti, anwani, status) VALUES (?, ?, ?, ?, 'active')",
-                        (jina, simu, sauti, anwani))
+            conn.execute("INSERT INTO wanakwaya (jina, simu, sauti, anwani, status) VALUES (?, ?, ?, ?, 'active')", (jina, simu, sauti, anwani))
             conn.commit()
         flash('Mwanakwaya ameongezwa!', 'success')
         return redirect(url_for('wanakwaya'))
@@ -585,8 +647,7 @@ def edit_wanakwaya():
     anwani = request.form.get('anwani', '')
     
     with get_db() as conn:
-        conn.execute("UPDATE wanakwaya SET jina = ?, simu = ?, sauti = ?, anwani = ? WHERE id = ?",
-                    (jina, simu, sauti, anwani, wanakwaya_id))
+        conn.execute("UPDATE wanakwaya SET jina = ?, simu = ?, sauti = ?, anwani = ? WHERE id = ?", (jina, simu, sauti, anwani, wanakwaya_id))
         conn.commit()
     flash('Taarifa za mwanakwaya zimehaririwa!', 'success')
     return redirect(url_for('wanakwaya'))
@@ -605,11 +666,9 @@ def mahudhurio_simple():
         tarehe = request.form['tarehe']
         
         with get_db() as conn:
-            kipo = conn.execute("SELECT * FROM mahudhurio WHERE mwanakwaya_id = ? AND tarehe = ?",
-                               (mwanakwaya_id, tarehe)).fetchone()
+            kipo = conn.execute("SELECT * FROM mahudhurio WHERE mwanakwaya_id = ? AND tarehe = ?", (mwanakwaya_id, tarehe)).fetchone()
             if not kipo:
-                conn.execute("INSERT INTO mahudhurio (mwanakwaya_id, tarehe) VALUES (?, ?)",
-                           (mwanakwaya_id, tarehe))
+                conn.execute("INSERT INTO mahudhurio (mwanakwaya_id, tarehe) VALUES (?, ?)", (mwanakwaya_id, tarehe))
                 conn.commit()
                 flash('Mahudhurio yamerekodiwa!', 'success')
             else:
@@ -619,14 +678,9 @@ def mahudhurio_simple():
     
     with get_db() as conn:
         wanakwaya = conn.execute("SELECT * FROM wanakwaya WHERE status = 'active'").fetchall()
-        mahudhurio_leo = conn.execute('''SELECT m.*, w.jina FROM mahudhurio m 
-                                        JOIN wanakwaya w ON m.mwanakwaya_id = w.id 
-                                        WHERE m.tarehe = ? ORDER BY w.jina''', (tarehe_leo,)).fetchall()
+        mahudhurio_leo = conn.execute("SELECT m.*, w.jina FROM mahudhurio m JOIN wanakwaya w ON m.mwanakwaya_id = w.id WHERE m.tarehe = ? ORDER BY w.jina", (tarehe_leo,)).fetchall()
     
-    return render_template('mahudhurio_simple.html', 
-                         wanakwaya=wanakwaya, 
-                         mahudhurio=mahudhurio_leo,
-                         tarehe_leo=tarehe_leo)
+    return render_template('mahudhurio_simple.html', wanakwaya=wanakwaya, mahudhurio=mahudhurio_leo, tarehe_leo=tarehe_leo)
 
 # ============ MAHUDHURIO DETAILED ROUTES ============
 
@@ -649,9 +703,7 @@ def mahudhurio_enhanced():
         
         today = datetime.now().strftime('%Y-%m-%d')
         attendance = {}
-        records = conn.execute('''SELECT * FROM mahudhurio_detailed 
-                                  WHERE tarehe = ? AND tukio = ?''', 
-                               (today, current_event['tukio'])).fetchall()
+        records = conn.execute("SELECT * FROM mahudhurio_detailed WHERE tarehe = ? AND tukio = ?", (today, current_event['tukio'])).fetchall()
         for rec in records:
             attendance[rec['mwanakwaya_id']] = {
                 'status': rec['status'],
@@ -659,14 +711,7 @@ def mahudhurio_enhanced():
                 'penalty': rec['penalty']
             }
     
-    return render_template('mahudhurio.html', 
-                         soprano=wanakwaya_soprano,
-                         alto=wanakwaya_alto,
-                         tenor=wanakwaya_tenor,
-                         bass=wanakwaya_bass,
-                         current_event=current_event,
-                         penalty_settings=penalty_settings,
-                         attendance=attendance)
+    return render_template('mahudhurio.html', soprano=wanakwaya_soprano, alto=wanakwaya_alto, tenor=wanakwaya_tenor, bass=wanakwaya_bass, current_event=current_event, penalty_settings=penalty_settings, attendance=attendance)
 
 @app.route('/api/mahudhurio/update', methods=['POST'])
 def api_update_attendance():
@@ -700,48 +745,21 @@ def api_update_attendance():
         
         double_date = (datetime.now() + timedelta(days=settings['siku_za_kudouble'])).strftime('%Y-%m-%d')
         
-        # Update or insert into mahudhurio_detailed
-        existing = conn.execute('''SELECT * FROM mahudhurio_detailed 
-                                   WHERE mwanakwaya_id = ? AND tarehe = ? AND tukio = ?''',
-                               (member_id, today, tukio)).fetchone()
+        existing = conn.execute("SELECT * FROM mahudhurio_detailed WHERE mwanakwaya_id = ? AND tarehe = ? AND tukio = ?", (member_id, today, tukio)).fetchone()
         
         if existing:
-            conn.execute('''UPDATE mahudhurio_detailed 
-                            SET status = ?, dakika_chelewa = ?, penalty = ?, tarehe_penalty_double = ?
-                            WHERE mwanakwaya_id = ? AND tarehe = ? AND tukio = ?''',
-                        (status, dakika_chelewa, penalty, double_date, member_id, today, tukio))
+            conn.execute("UPDATE mahudhurio_detailed SET status = ?, dakika_chelewa = ?, penalty = ?, tarehe_penalty_double = ? WHERE mwanakwaya_id = ? AND tarehe = ? AND tukio = ?", (status, dakika_chelewa, penalty, double_date, member_id, today, tukio))
         else:
-            conn.execute('''INSERT INTO mahudhurio_detailed 
-                            (mwanakwaya_id, mwanakwaya_jina, sauti, tukio, tarehe, status, dakika_chelewa, penalty, tarehe_penalty_double)
-                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)''',
-                        (member_id, member_name, sauti, tukio, today, status, dakika_chelewa, penalty, double_date))
+            conn.execute("INSERT INTO mahudhurio_detailed (mwanakwaya_id, mwanakwaya_jina, sauti, tukio, tarehe, status, dakika_chelewa, penalty, tarehe_penalty_double) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", (member_id, member_name, sauti, tukio, today, status, dakika_chelewa, penalty, double_date))
         
-        # MUHIMU: Save to mahudhurio_penalties table
         if penalty > 0:
-            existing_penalty = conn.execute('''
-                SELECT id FROM mahudhurio_penalties 
-                WHERE member_id = ? AND tukio = ? AND tarehe_penalty = ?
-            ''', (member_id, tukio, today)).fetchone()
-            
+            existing_penalty = conn.execute("SELECT id FROM mahudhurio_penalties WHERE member_id = ? AND tukio = ? AND tarehe_penalty = ?", (member_id, tukio, today)).fetchone()
             if existing_penalty:
-                conn.execute('''
-                    UPDATE mahudhurio_penalties 
-                    SET penalty_amount = ?, penalty_type = ?, remaining_amount = ?, imelipwa = 0
-                    WHERE id = ?
-                ''', (penalty, penalty_type, penalty, existing_penalty['id']))
+                conn.execute("UPDATE mahudhurio_penalties SET penalty_amount = ?, penalty_type = ?, remaining_amount = ?, imelipwa = 0 WHERE id = ?", (penalty, penalty_type, penalty, existing_penalty['id']))
             else:
-                conn.execute('''
-                    INSERT INTO mahudhurio_penalties 
-                    (member_id, penalty_amount, penalty_type, tukio, tarehe_penalty, imelipwa, remaining_amount)
-                    VALUES (?, ?, ?, ?, ?, 0, ?)
-                ''', (member_id, penalty, penalty_type, tukio, today, penalty))
+                conn.execute("INSERT INTO mahudhurio_penalties (member_id, penalty_amount, penalty_type, tukio, tarehe_penalty, imelipwa, remaining_amount) VALUES (?, ?, ?, ?, ?, 0, ?)", (member_id, penalty, penalty_type, tukio, today, penalty))
         else:
-            # If status changed to present, check if there was a penalty and mark it as paid
-            conn.execute('''
-                UPDATE mahudhurio_penalties 
-                SET imelipwa = 1, remaining_amount = 0
-                WHERE member_id = ? AND tukio = ? AND tarehe_penalty = ? AND imelipwa = 0
-            ''', (member_id, tukio, today))
+            conn.execute("UPDATE mahudhurio_penalties SET imelipwa = 1, remaining_amount = 0 WHERE member_id = ? AND tukio = ? AND tarehe_penalty = ? AND imelipwa = 0", (member_id, tukio, today))
         
         conn.commit()
     
@@ -759,10 +777,7 @@ def api_update_penalty_settings():
     siku_za_kudouble = data.get('siku_za_kudouble')
     
     with get_db() as conn:
-        conn.execute('''INSERT OR REPLACE INTO penalty_settings 
-                        (tukio, penalty_utoro, penalty_kwa_dakika, siku_za_kudouble)
-                        VALUES (?, ?, ?, ?)''',
-                    (tukio, penalty_utoro, penalty_kwa_dakika, siku_za_kudouble))
+        conn.execute("INSERT OR REPLACE INTO penalty_settings (tukio, penalty_utoro, penalty_kwa_dakika, siku_za_kudouble) VALUES (?, ?, ?, ?)", (tukio, penalty_utoro, penalty_kwa_dakika, siku_za_kudouble))
         conn.commit()
     
     return jsonify({'success': True})
@@ -790,9 +805,7 @@ def api_get_member_attendance(id):
     
     with get_db() as conn:
         member = conn.execute("SELECT * FROM wanakwaya WHERE id = ?", (id,)).fetchone()
-        records = conn.execute('''SELECT * FROM mahudhurio_detailed 
-                                  WHERE mwanakwaya_id = ? 
-                                  ORDER BY tarehe DESC''', (id,)).fetchall()
+        records = conn.execute("SELECT * FROM mahudhurio_detailed WHERE mwanakwaya_id = ? ORDER BY tarehe DESC", (id,)).fetchall()
         
         total_penalty = 0
         for rec in records:
@@ -847,8 +860,7 @@ def ratiba_events():
         maelezo = request.form.get('maelezo', '')
         
         with get_db() as conn:
-            conn.execute("INSERT INTO ratiba (tukio, tarehe, mahali, maelezo) VALUES (?, ?, ?, ?)",
-                        (tukio, tarehe, mahali, maelezo))
+            conn.execute("INSERT INTO ratiba (tukio, tarehe, mahali, maelezo) VALUES (?, ?, ?, ?)", (tukio, tarehe, mahali, maelezo))
             conn.commit()
         flash('Ratiba imeongezwa!', 'success')
         return redirect(url_for('ratiba_events'))
@@ -872,17 +884,14 @@ def ada_old():
         mwaka = request.form['mwaka']
         
         with get_db() as conn:
-            conn.execute("INSERT INTO ada (mwanakwaya_id, kiasi, mwezi, mwaka) VALUES (?, ?, ?, ?)",
-                        (mwanakwaya_id, kiasi, mwezi, mwaka))
+            conn.execute("INSERT INTO ada (mwanakwaya_id, kiasi, mwezi, mwaka) VALUES (?, ?, ?, ?)", (mwanakwaya_id, kiasi, mwezi, mwaka))
             conn.commit()
         flash('Ada imeongezwa!', 'success')
         return redirect(url_for('ada_old'))
     
     with get_db() as conn:
         wanakwaya = conn.execute("SELECT * FROM wanakwaya WHERE status = 'active'").fetchall()
-        orodha_ada = conn.execute('''SELECT a.*, w.jina FROM ada a 
-                                    JOIN wanakwaya w ON a.mwanakwaya_id = w.id 
-                                    ORDER BY a.id DESC''').fetchall()
+        orodha_ada = conn.execute("SELECT a.*, w.jina FROM ada a JOIN wanakwaya w ON a.mwanakwaya_id = w.id ORDER BY a.id DESC").fetchall()
     
     return render_template('ada_old.html', wanakwaya=wanakwaya, ada=orodha_ada)
 
@@ -898,35 +907,29 @@ def lipa_ada(id):
     return redirect(url_for('ada_old'))
 
 # ============ ADA ENHANCED ROUTES (NEW) ============
+
 @app.route('/ada')
 def ada_enhanced():
     if 'user_id' not in session:
         return redirect(url_for('login'))
     
     with get_db() as conn:
-        # Get current settings
         settings = conn.execute("SELECT * FROM ada_settings ORDER BY id DESC LIMIT 1").fetchone()
         if not settings:
             settings = {'kiasi_kwa_mwezi': 5000, 'tarehe_penalty': 15, 'penalty_asilimia': 10}
         
-        # Get current month/year
         now = datetime.now()
         current_mwezi = now.strftime('%B')
         current_mwaka = now.year
         
-        # Generate monthly fees if not exists
-        existing = conn.execute("SELECT * FROM ada_monthly WHERE mwezi = ? AND mwaka = ? LIMIT 1", 
-                               (current_mwezi, current_mwaka)).fetchone()
+        existing = conn.execute("SELECT * FROM ada_monthly WHERE mwezi = ? AND mwaka = ? LIMIT 1", (current_mwezi, current_mwaka)).fetchone()
         if not existing:
             wanakwaya = conn.execute("SELECT id FROM wanakwaya WHERE status = 'active'").fetchall()
             for w in wanakwaya:
-                conn.execute('''INSERT INTO ada_monthly (mwanakwaya_id, mwezi, mwaka, kiasi_kinachotakiwa, jumla_ya_deni)
-                            VALUES (?, ?, ?, ?, ?)''',
-                            (w['id'], current_mwezi, current_mwaka, settings['kiasi_kwa_mwezi'], settings['kiasi_kwa_mwezi']))
+                conn.execute("INSERT INTO ada_monthly (mwanakwaya_id, mwezi, mwaka, kiasi_kinachotakiwa, jumla_ya_deni) VALUES (?, ?, ?, ?, ?)", (w['id'], current_mwezi, current_mwaka, settings['kiasi_kwa_mwezi'], settings['kiasi_kwa_mwezi']))
             conn.commit()
         
-        # Get all members with their ada info
-        ada_records = conn.execute('''
+        ada_records = conn.execute("""
             SELECT w.id, w.jina, w.simu, w.sauti, w.status,
                    COALESCE(a.kiasi_kinachotakiwa, ?) as kinachotakiwa,
                    COALESCE(a.kiasi_kilicholipwa, 0) as imelipwa,
@@ -938,32 +941,21 @@ def ada_enhanced():
             LEFT JOIN ada_monthly a ON w.id = a.mwanakwaya_id AND a.mwezi = ? AND a.mwaka = ?
             WHERE w.status = 'active'
             ORDER BY w.jina
-        ''', (settings['kiasi_kwa_mwezi'], settings['kiasi_kwa_mwezi'], current_mwezi, current_mwaka)).fetchall()
+        """, (settings['kiasi_kwa_mwezi'], settings['kiasi_kwa_mwezi'], current_mwezi, current_mwaka)).fetchall()
         
-        # Calculate totals
         total_kiasi = sum(r['kinachotakiwa'] for r in ada_records)
         total_kilolipwa = sum(r['imelipwa'] for r in ada_records)
         total_deni = sum(r['deni'] for r in ada_records)
         total_penalty = sum(r['penalty'] for r in ada_records)
         
-        # Payment history
-        payment_history = conn.execute('''
+        payment_history = conn.execute("""
             SELECT m.*, w.jina, w.sauti, w.simu
             FROM ada_malipo m
             JOIN wanakwaya w ON m.mwanakwaya_id = w.id
             ORDER BY m.tarehe DESC LIMIT 50
-        ''').fetchall()
+        """).fetchall()
     
-    return render_template('ada.html', 
-                         ada_records=ada_records,
-                         settings=settings,
-                         total_kiasi=total_kiasi,
-                         total_kilolipwa=total_kilolipwa,
-                         total_deni=total_deni,
-                         total_penalty=total_penalty,
-                         payment_history=payment_history,
-                         current_mwezi=current_mwezi,
-                         current_mwaka=current_mwaka)
+    return render_template('ada.html', ada_records=ada_records, settings=settings, total_kiasi=total_kiasi, total_kilolipwa=total_kilolipwa, total_deni=total_deni, total_penalty=total_penalty, payment_history=payment_history, current_mwezi=current_mwezi, current_mwaka=current_mwaka)
 
 @app.route('/ada_settings', methods=['GET', 'POST'])
 def ada_settings_page():
@@ -978,9 +970,7 @@ def ada_settings_page():
             penalty_asilimia = float(request.form['penalty_asilimia'])
             
             now = datetime.now()
-            conn.execute('''INSERT INTO ada_settings (kiasi_kwa_mwezi, tarehe_penalty, penalty_asilimia, mwaka, mwezi, imeanzishwa)
-                        VALUES (?, ?, ?, ?, ?, ?)''',
-                        (kiasi, tarehe_penalty, penalty_asilimia, now.year, now.month, now.date()))
+            conn.execute("INSERT INTO ada_settings (kiasi_kwa_mwezi, tarehe_penalty, penalty_asilimia, mwaka, mwezi, imeanzishwa) VALUES (?, ?, ?, ?, ?, ?)", (kiasi, tarehe_penalty, penalty_asilimia, now.year, now.month, now.date()))
             conn.commit()
             
             flash('Mpangilio wa ada umebadilishwa kikamilifu!', 'success')
@@ -1009,53 +999,31 @@ def api_make_payment():
         return jsonify({'success': False, 'message': 'Kiasi lazima kiwe kikubwa kuliko sifuri'}), 400
     
     with get_db() as conn:
-        # Get current ada record
         ada_record = conn.execute("SELECT * FROM ada_monthly WHERE id = ?", (monthly_id,)).fetchone()
         if not ada_record:
             return jsonify({'success': False, 'message': 'Ada record haipatikani'}), 404
         
-        # Calculate new values
         new_paid = ada_record['kiasi_kilicholipwa'] + kiasi
         new_debt = ada_record['jumla_ya_deni'] - kiasi
         if new_debt < 0:
             new_debt = 0
         
-        # Determine payment status
         if new_debt <= 0:
-            imelipwa = 1  # Full payment
+            imelipwa = 1
             tarehe_malipo = datetime.now().date()
         else:
-            imelipwa = 2  # Partial payment
+            imelipwa = 2
             tarehe_malipo = None
         
-        # Update ada_monthly
-        conn.execute('''UPDATE ada_monthly 
-                        SET kiasi_kilicholipwa = ?, jumla_ya_deni = ?, imelipwa = ?, tarehe_malipo = ?
-                        WHERE id = ?''',
-                    (new_paid, new_debt, imelipwa, tarehe_malipo, monthly_id))
+        conn.execute("UPDATE ada_monthly SET kiasi_kilicholipwa = ?, jumla_ya_deni = ?, imelipwa = ?, tarehe_malipo = ? WHERE id = ?", (new_paid, new_debt, imelipwa, tarehe_malipo, monthly_id))
         
-        # Generate receipt number
         receipt_no = f"RCP-{datetime.now().strftime('%Y%m%d%H%M%S')}-{member_id}"
         
-        # Record payment
-        conn.execute('''INSERT INTO ada_malipo (mwanakwaya_id, kiasi, tarehe, maelezo, monthly_id, receipt_no)
-                    VALUES (?, ?, ?, ?, ?, ?)''',
-                    (member_id, kiasi, datetime.now().date(), maelezo, monthly_id, receipt_no))
-        
-        # Also record in mapato
-        conn.execute('''INSERT INTO mapato (chanzo, kiasi, maelezo, tarehe)
-                    VALUES (?, ?, ?, ?)''',
-                    ('Ada - ' + ada_record['mwezi'] + ' ' + str(ada_record['mwaka']), kiasi, f"Malipo ya ada kutoka kwa member #{member_id}", datetime.now().date()))
-        
+        conn.execute("INSERT INTO ada_malipo (mwanakwaya_id, kiasi, tarehe, maelezo, monthly_id, receipt_no) VALUES (?, ?, ?, ?, ?, ?)", (member_id, kiasi, datetime.now().date(), maelezo, monthly_id, receipt_no))
+        conn.execute("INSERT INTO mapato (chanzo, kiasi, maelezo, tarehe) VALUES (?, ?, ?, ?)", ('Ada - ' + ada_record['mwezi'] + ' ' + str(ada_record['mwaka']), kiasi, f"Malipo ya ada kutoka kwa member #{member_id}", datetime.now().date()))
         conn.commit()
         
-        return jsonify({
-            'success': True, 
-            'message': f'Malipo ya TSh {kiasi:,.0f} yamekamilika!',
-            'receipt_no': receipt_no,
-            'new_debt': new_debt,
-            'imelipwa': imelipwa
-        })
+        return jsonify({'success': True, 'message': f'Malipo ya TSh {kiasi:,.0f} yamekamilika!', 'receipt_no': receipt_no, 'new_debt': new_debt, 'imelipwa': imelipwa})
 
 @app.route('/api/ada/apply_penalty', methods=['POST'])
 def api_apply_penalty():
@@ -1070,24 +1038,14 @@ def api_apply_penalty():
         now = datetime.now()
         today = now.day
         
-        # Only apply penalty after the penalty date
         if today >= tarehe_penalty:
-            # Get all ada records with debt
-            records = conn.execute('''SELECT * FROM ada_monthly 
-                                      WHERE imelipwa < 1 AND jumla_ya_deni > 0''').fetchall()
-            
+            records = conn.execute("SELECT * FROM ada_monthly WHERE imelipwa < 1 AND jumla_ya_deni > 0").fetchall()
             for rec in records:
                 penalty_amount = rec['jumla_ya_deni'] * penalty_asilimia
                 new_total = rec['jumla_ya_deni'] + penalty_amount
                 new_penalty = rec['penalty'] + penalty_amount
-                
-                conn.execute('''UPDATE ada_monthly 
-                                SET penalty = ?, jumla_ya_deni = ?
-                                WHERE id = ?''',
-                            (new_penalty, new_total, rec['id']))
-            
+                conn.execute("UPDATE ada_monthly SET penalty = ?, jumla_ya_deni = ? WHERE id = ?", (new_penalty, new_total, rec['id']))
             conn.commit()
-            
             return jsonify({'success': True, 'message': f'Penalty imeongezwa kwa wanakwaya wote wanaodaiwa'})
         else:
             return jsonify({'success': False, 'message': f'Penalty inaanza tarehe {tarehe_penalty} ya kila mwezi'})
@@ -1098,13 +1056,13 @@ def ada_receipt(receipt_no):
         return redirect(url_for('login'))
     
     with get_db() as conn:
-        payment = conn.execute('''
+        payment = conn.execute("""
             SELECT m.*, w.jina, w.simu, w.sauti, a.mwezi, a.mwaka, a.kiasi_kinachotakiwa
             FROM ada_malipo m
             JOIN wanakwaya w ON m.mwanakwaya_id = w.id
             LEFT JOIN ada_monthly a ON m.monthly_id = a.id
             WHERE m.receipt_no = ?
-        ''', (receipt_no,)).fetchone()
+        """, (receipt_no,)).fetchone()
         
         if not payment:
             flash('Receipt haipatikani!', 'error')
@@ -1122,67 +1080,17 @@ def ada_report():
     
     with get_db() as conn:
         if month:
-            records = conn.execute('''
-                SELECT a.*, w.jina, w.sauti, w.simu
-                FROM ada_monthly a
-                JOIN wanakwaya w ON a.mwanakwaya_id = w.id
-                WHERE a.mwaka = ? AND a.mwezi = ?
-                ORDER BY a.jumla_ya_deni DESC
-            ''', (year, month)).fetchall()
-            
-            # Summary for selected month
-            summary = conn.execute('''
-                SELECT 
-                    SUM(kiasi_kinachotakiwa) as total_expected,
-                    SUM(kiasi_kilicholipwa) as total_paid,
-                    SUM(jumla_ya_deni) as total_debt,
-                    SUM(penalty) as total_penalty,
-                    COUNT(CASE WHEN imelipwa = 1 THEN 1 END) as fully_paid,
-                    COUNT(CASE WHEN imelipwa = 2 THEN 1 END) as partial_paid,
-                    COUNT(CASE WHEN imelipwa = 0 THEN 1 END) as not_paid
-                FROM ada_monthly
-                WHERE mwaka = ? AND mwezi = ?
-            ''', (year, month)).fetchone()
+            records = conn.execute("SELECT a.*, w.jina, w.sauti, w.simu FROM ada_monthly a JOIN wanakwaya w ON a.mwanakwaya_id = w.id WHERE a.mwaka = ? AND a.mwezi = ? ORDER BY a.jumla_ya_deni DESC", (year, month)).fetchall()
+            summary = conn.execute("SELECT SUM(kiasi_kinachotakiwa) as total_expected, SUM(kiasi_kilicholipwa) as total_paid, SUM(jumla_ya_deni) as total_debt, SUM(penalty) as total_penalty, COUNT(CASE WHEN imelipwa = 1 THEN 1 END) as fully_paid, COUNT(CASE WHEN imelipwa = 2 THEN 1 END) as partial_paid, COUNT(CASE WHEN imelipwa = 0 THEN 1 END) as not_paid FROM ada_monthly WHERE mwaka = ? AND mwezi = ?", (year, month)).fetchone()
         else:
-            records = conn.execute('''
-                SELECT a.*, w.jina, w.sauti, w.simu
-                FROM ada_monthly a
-                JOIN wanakwaya w ON a.mwanakwaya_id = w.id
-                WHERE a.mwaka = ?
-                ORDER BY a.mwezi, a.jumla_ya_deni DESC
-            ''', (year,)).fetchall()
-            
-            summary = conn.execute('''
-                SELECT 
-                    SUM(kiasi_kinachotakiwa) as total_expected,
-                    SUM(kiasi_kilicholipwa) as total_paid,
-                    SUM(jumla_ya_deni) as total_debt,
-                    SUM(penalty) as total_penalty
-                FROM ada_monthly
-                WHERE mwaka = ?
-            ''', (year,)).fetchone()
+            records = conn.execute("SELECT a.*, w.jina, w.sauti, w.simu FROM ada_monthly a JOIN wanakwaya w ON a.mwanakwaya_id = w.id WHERE a.mwaka = ? ORDER BY a.mwezi, a.jumla_ya_deni DESC", (year,)).fetchall()
+            summary = conn.execute("SELECT SUM(kiasi_kinachotakiwa) as total_expected, SUM(kiasi_kilicholipwa) as total_paid, SUM(jumla_ya_deni) as total_debt, SUM(penalty) as total_penalty FROM ada_monthly WHERE mwaka = ?", (year,)).fetchone()
         
-        # Top payers
-        top_payers = conn.execute('''
-            SELECT w.jina, w.sauti, SUM(m.kiasi) as total_paid, COUNT(m.id) as payment_count
-            FROM ada_malipo m
-            JOIN wanakwaya w ON m.mwanakwaya_id = w.id
-            WHERE strftime('%Y', m.tarehe) = ?
-            GROUP BY m.mwanakwaya_id
-            ORDER BY total_paid DESC
-            LIMIT 10
-        ''', (str(year),)).fetchall()
+        top_payers = conn.execute("SELECT w.jina, w.sauti, SUM(m.kiasi) as total_paid, COUNT(m.id) as payment_count FROM ada_malipo m JOIN wanakwaya w ON m.mwanakwaya_id = w.id WHERE strftime('%Y', m.tarehe) = ? GROUP BY m.mwanakwaya_id ORDER BY total_paid DESC LIMIT 10", (str(year),)).fetchall()
         
-        months_list = ['Januari', 'Februari', 'Machi', 'Aprili', 'Mei', 'Juni', 
-                      'Julai', 'Agosti', 'Septemba', 'Oktoba', 'Novemba', 'Desemba']
+        months_list = ['Januari', 'Februari', 'Machi', 'Aprili', 'Mei', 'Juni', 'Julai', 'Agosti', 'Septemba', 'Oktoba', 'Novemba', 'Desemba']
     
-    return render_template('ada_report.html', 
-                         records=records,
-                         summary=summary,
-                         top_payers=top_payers,
-                         year=year,
-                         month=month,
-                         months=months_list)
+    return render_template('ada_report.html', records=records, summary=summary, top_payers=top_payers, year=year, month=month, months=months_list)
 
 @app.route('/api/ada/send_reminder', methods=['POST'])
 def api_send_reminder():
@@ -1194,25 +1102,12 @@ def api_send_reminder():
     
     with get_db() as conn:
         if member_id:
-            # Send reminder to specific member
             member = conn.execute("SELECT * FROM wanakwaya WHERE id = ?", (member_id,)).fetchone()
-            debt = conn.execute('''SELECT SUM(jumla_ya_deni) as total FROM ada_monthly 
-                                   WHERE mwanakwaya_id = ? AND imelipwa < 1''', (member_id,)).fetchone()
-            message = f"Kumbuka: Deni lako la ada kwa kwaya ni TSh {debt['total'] or 0:,.0f}. Tafadhali lipa kwa wakati."
+            debt = conn.execute("SELECT SUM(jumla_ya_deni) as total FROM ada_monthly WHERE mwanakwaya_id = ? AND imelipwa < 1", (member_id,)).fetchone()
+            return jsonify({'success': True, 'message': f'Reminder imetumwa kwa {member["jina"]}', 'debt': debt['total'] or 0})
         else:
-            # Send to all debtors
-            debtors = conn.execute('''
-                SELECT w.id, w.jina, w.simu, SUM(a.jumla_ya_deni) as total_debt
-                FROM wanakwaya w
-                JOIN ada_monthly a ON w.id = a.mwanakwaya_id
-                WHERE a.imelipwa < 1 AND a.jumla_ya_deni > 0
-                GROUP BY w.id
-            ''').fetchall()
-            
-            message = f"Reminder imetumwa kwa {len(debtors)} wanakwaya wanaodaiwa."
-            return jsonify({'success': True, 'message': message, 'count': len(debtors)})
-    
-    return jsonify({'success': True, 'message': f'Reminder imetumwa kwa {member["jina"]}', 'debt': debt['total'] or 0})
+            debtors = conn.execute("SELECT w.id, w.jina, w.simu, SUM(a.jumla_ya_deni) as total_debt FROM wanakwaya w JOIN ada_monthly a ON w.id = a.mwanakwaya_id WHERE a.imelipwa < 1 AND a.jumla_ya_deni > 0 GROUP BY w.id").fetchall()
+            return jsonify({'success': True, 'message': f'Reminder imetumwa kwa {len(debtors)} wanakwaya wanaodaiwa.', 'count': len(debtors)})
 
 # ============ MAPATO ROUTES ============
 
@@ -1227,8 +1122,7 @@ def mapato():
         maelezo = request.form.get('maelezo', '')
         
         with get_db() as conn:
-            conn.execute("INSERT INTO mapato (chanzo, kiasi, maelezo) VALUES (?, ?, ?)",
-                        (chanzo, kiasi, maelezo))
+            conn.execute("INSERT INTO mapato (chanzo, kiasi, maelezo) VALUES (?, ?, ?)", (chanzo, kiasi, maelezo))
             conn.commit()
         flash('Mapato yameongezwa!', 'success')
         return redirect(url_for('mapato'))
@@ -1253,8 +1147,7 @@ def albamu():
         maelezo = request.form.get('maelezo', '')
         
         with get_db() as conn:
-            conn.execute("INSERT INTO albamu (jina_albamu, mwaka, nyimbo, maelezo) VALUES (?, ?, ?, ?)",
-                        (jina_albamu, mwaka, nyimbo, maelezo))
+            conn.execute("INSERT INTO albamu (jina_albamu, mwaka, nyimbo, maelezo) VALUES (?, ?, ?, ?)", (jina_albamu, mwaka, nyimbo, maelezo))
             conn.commit()
         flash('Albamu imeongezwa!', 'success')
         return redirect(url_for('albamu'))
@@ -1308,8 +1201,7 @@ def ratiba_tengeneza():
         return redirect(url_for('login'))
     
     with get_db() as conn:
-        makundi_yote = ['Mwanzo', 'Shangilio', 'Zaburi', 'Maandamano', 'Misa', 
-                        'Antifona', 'Sadaka', 'Komunyo', 'Shukrani', 'Mwisho']
+        makundi_yote = ['Mwanzo', 'Shangilio', 'Zaburi', 'Maandamano', 'Misa', 'Antifona', 'Sadaka', 'Komunyo', 'Shukrani', 'Mwisho']
         nyimbo_kwa_kundi = {}
         for k in makundi_yote:
             nyimbo_kwa_kundi[k] = conn.execute("SELECT id, jina FROM nyimbo WHERE kundi = ? ORDER BY jina", (k,)).fetchall()
@@ -1343,9 +1235,7 @@ def ratiba_ongezwa_wimbo():
             request.files['midi_file'].save(f'static/uploads/{midi_file}')
         
         with get_db() as conn:
-            conn.execute('''INSERT INTO nyimbo (jina, mtunzi, maneno, key, time_signature, tempo, kundi, nota_pdf, midi_file)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)''',
-                        (jina, mtunzi, maneno, key, time_signature, tempo, kundi, nota_pdf, midi_file))
+            conn.execute("INSERT INTO nyimbo (jina, mtunzi, maneno, key, time_signature, tempo, kundi, nota_pdf, midi_file) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", (jina, mtunzi, maneno, key, time_signature, tempo, kundi, nota_pdf, midi_file))
             conn.commit()
         
         flash('Wimbo umeongezwa kikamilifu!', 'success')
@@ -1388,17 +1278,10 @@ def generate_timetable_v2():
     timetable = []
     
     section_names = {
-        'mwanzo': 'MWANZO',
-        'kyrie': 'KYRIE',
-        'gloria': 'GLORIA',
-        'sanctus': 'SANCTUS',
-        'agnus': 'AGNUS DEI',
-        'shangilio': 'SHANGILIO',
-        'zaburi': 'ZABURI',
-        'sadaka': 'SADAKA',
-        'komunyo': 'KOMUNYO',
-        'shukrani': 'SHUKRANI',
-        'mwisho': 'MWISHO'
+        'mwanzo': 'MWANZO', 'kyrie': 'KYRIE', 'gloria': 'GLORIA',
+        'sanctus': 'SANCTUS', 'agnus': 'AGNUS DEI', 'shangilio': 'SHANGILIO',
+        'zaburi': 'ZABURI', 'sadaka': 'SADAKA', 'komunyo': 'KOMUNYO',
+        'shukrani': 'SHUKRANI', 'mwisho': 'MWISHO'
     }
     
     songs_data = data.get('songsData', {})
@@ -1441,9 +1324,7 @@ def generate_timetable_v2():
     tukio_text = data.get('tukioText', '')
     
     with get_db() as conn:
-        conn.execute('''INSERT INTO timetable_saved (tukio, tarehe, jumapili_ngapi, mwaka_kanisa, data)
-                    VALUES (?, ?, ?, ?, ?)''',
-                    (tukio_text, tarehe, jumapili, mwaka, json.dumps(timetable)))
+        conn.execute("INSERT INTO timetable_saved (tukio, tarehe, jumapili_ngapi, mwaka_kanisa, data) VALUES (?, ?, ?, ?, ?)", (tukio_text, tarehe, jumapili, mwaka, json.dumps(timetable)))
         conn.commit()
     
     return jsonify({'success': True, 'timetable': timetable, 'tukio_text': tukio_text, 'tarehe': tarehe})
@@ -1457,17 +1338,10 @@ def generate_timetable():
     timetable = []
     
     section_names = {
-        'mwanzo': 'MWANZO',
-        'kyrie': 'KYRIE',
-        'gloria': 'GLORIA',
-        'sanctus': 'SANCTUS',
-        'agnus': 'AGNUS DEI',
-        'shangilio': 'SHANGILIO',
-        'zaburi': 'ZABURI',
-        'sadaka': 'SADAKA',
-        'komunyo': 'KOMUNYO',
-        'shukrani': 'SHUKRANI',
-        'mwisho': 'MWISHO'
+        'mwanzo': 'MWANZO', 'kyrie': 'KYRIE', 'gloria': 'GLORIA',
+        'sanctus': 'SANCTUS', 'agnus': 'AGNUS DEI', 'shangilio': 'SHANGILIO',
+        'zaburi': 'ZABURI', 'sadaka': 'SADAKA', 'komunyo': 'KOMUNYO',
+        'shukrani': 'SHUKRANI', 'mwisho': 'MWISHO'
     }
     
     with get_db() as conn:
@@ -1496,6 +1370,131 @@ def ratiba_view_only():
         return redirect(url_for('login'))
     return render_template('view_only_timetable.html')
 
+# ============ API MAPATO SOURCES ============
+
+@app.route('/api/mapato/source/add', methods=['POST'])
+def api_add_mapato_source():
+    if 'user_id' not in session:
+        return jsonify({'success': False, 'message': 'Unauthorized'}), 401
+    
+    data = request.json
+    name = data.get('name')
+    color = data.get('color', '#1a2a6e')
+    target = data.get('target', 0)
+    description = data.get('description', '')
+    
+    with get_db() as conn:
+        conn.execute("INSERT INTO mapato_sources (name, color, target, description) VALUES (?, ?, ?, ?)", (name, color, target, description))
+        conn.commit()
+        return jsonify({'success': True, 'message': 'Chanzo kimeongezwa'})
+
+@app.route('/api/mapato/income/add', methods=['POST'])
+def api_add_mapato_income():
+    if 'user_id' not in session:
+        return jsonify({'success': False, 'message': 'Unauthorized'}), 401
+    
+    data = request.json
+    source_id = data.get('source_id')
+    amount = data.get('amount')
+    date = data.get('date')
+    note = data.get('note', '')
+    
+    if not source_id or not amount or amount <= 0 or not date:
+        return jsonify({'success': False, 'message': 'Tafadhali weka taarifa zote'}), 400
+    
+    with get_db() as conn:
+        source = conn.execute("SELECT name FROM mapato_sources WHERE id = ?", (source_id,)).fetchone()
+        if not source:
+            return jsonify({'success': False, 'message': 'Chanzo hakipo'}), 404
+        
+        conn.execute("INSERT INTO mapato_records (source_id, amount, date, note) VALUES (?, ?, ?, ?)", (source_id, amount, date, note))
+        conn.execute("INSERT INTO mapato (chanzo, kiasi, maelezo, tarehe) VALUES (?, ?, ?, ?)", (source['name'], amount, note, date))
+        conn.commit()
+        return jsonify({'success': True, 'message': 'Mapato yameongezwa kikamilifu!'})
+
+@app.route('/api/mapato/settings/get', methods=['GET'])
+def api_get_target_settings():
+    if 'user_id' not in session:
+        return jsonify({'success': False, 'message': 'Unauthorized'}), 401
+    
+    with get_db() as conn:
+        global_target = conn.execute('SELECT value FROM system_settings WHERE key = "global_target"').fetchone()
+        global_value = global_target[0] if global_target else 10000000
+        return jsonify({'success': True, 'global_target': global_value})
+
+@app.route('/api/mapato/settings/save', methods=['POST'])
+def api_save_target_settings():
+    if 'user_id' not in session:
+        return jsonify({'success': False, 'message': 'Unauthorized'}), 401
+    
+    data = request.json
+    global_target = data.get('global_target', 10000000)
+    source_targets = data.get('source_targets', [])
+    
+    with get_db() as conn:
+        conn.execute("INSERT OR REPLACE INTO system_settings (key, value) VALUES ('global_target', ?)", (global_target,))
+        for st in source_targets:
+            conn.execute("UPDATE mapato_sources SET target = ? WHERE id = ?", (st.get('target', 0), st.get('source_id')))
+        conn.commit()
+        return jsonify({'success': True, 'message': 'Malengo yamehifadhiwa'})
+
+@app.route('/api/mapato/data')
+def api_mapato_data():
+    if 'user_id' not in session:
+        return jsonify({'success': False, 'message': 'Unauthorized'}), 401
+    
+    with get_db() as conn:
+        sources = conn.execute("SELECT * FROM mapato_sources ORDER BY id").fetchall()
+        sources_list = []
+        for s in sources:
+            sources_list.append({
+                'id': s['id'],
+                'name': s['name'],
+                'color': s['color'],
+                'target': s['target'] or 0,
+                'description': s['description'],
+                'icon': s['icon'] if 'icon' in s.keys() else '💰'
+            })
+        
+        records_list = []
+        
+        # From mapato_records
+        custom_records = conn.execute("SELECT r.id, r.source_id, r.amount, r.date, r.note, s.name as source_name FROM mapato_records r JOIN mapato_sources s ON r.source_id = s.id ORDER BY r.date DESC").fetchall()
+        for r in custom_records:
+            records_list.append({'id': r['id'], 'source_id': r['source_id'], 'source_name': r['source_name'], 'amount': r['amount'], 'date': r['date'], 'note': r['note']})
+        
+        # From penalty_payments
+        penalty_payments = conn.execute("SELECT pp.id, pp.member_id, pp.amount, pp.tarehe as date, pp.note, p.penalty_type FROM penalty_payments pp JOIN mahudhurio_penalties p ON pp.penalty_id = p.id WHERE pp.amount > 0 ORDER BY pp.tarehe DESC").fetchall()
+        utoro_source = conn.execute("SELECT id FROM mapato_sources WHERE name = 'Penalty (Utoro)'").fetchone()
+        chelewa_source = conn.execute("SELECT id FROM mapato_sources WHERE name = 'Penalty (Chelewa)'").fetchone()
+        utoro_id = utoro_source[0] if utoro_source else 2
+        chelewa_id = chelewa_source[0] if chelewa_source else 3
+        
+        for p in penalty_payments:
+            source_id = utoro_id if p['penalty_type'] == 'utoro' else chelewa_id
+            source_name = 'Penalty (Utoro)' if p['penalty_type'] == 'utoro' else 'Penalty (Chelewa)'
+            records_list.append({'id': f'penalty_{p["id"]}', 'source_id': source_id, 'source_name': source_name, 'amount': p['amount'], 'date': p['date'], 'note': p['note'] or f'Malipo ya {source_name}'})
+        
+        # From ada_monthly
+        ada_payments = conn.execute("SELECT am.id, am.kiasi_kilicholipwa as amount, am.tarehe_malipo as date, am.mwezi || ' ' || am.mwaka as note FROM ada_monthly am WHERE am.kiasi_kilicholipwa > 0 AND am.tarehe_malipo IS NOT NULL ORDER BY am.tarehe_malipo DESC").fetchall()
+        ada_source = conn.execute("SELECT id FROM mapato_sources WHERE name = 'Ada za Kwaya'").fetchone()
+        ada_id = ada_source[0] if ada_source else 1
+        for a in ada_payments:
+            records_list.append({'id': f'ada_{a["id"]}', 'source_id': ada_id, 'source_name': 'Ada za Kwaya', 'amount': a['amount'], 'date': a['date'], 'note': f'Malipo ya ada - {a["note"]}'})
+        
+        # Remove duplicates
+        unique_records = {}
+        for r in records_list:
+            key = f"{r['source_id']}_{r['amount']}_{r['date']}"
+            if key not in unique_records:
+                unique_records[key] = r
+        records_list = list(unique_records.values())
+        records_list.sort(key=lambda x: x['date'], reverse=True)
+        
+        return jsonify({'success': True, 'sources': sources_list, 'records': records_list})
+
+# ============ PENALTY APIs ============
+
 @app.route('/api/mahudhurio/penalty_settings')
 def api_get_penalty_settings():
     if 'user_id' not in session:
@@ -1503,90 +1502,152 @@ def api_get_penalty_settings():
     
     with get_db() as conn:
         settings = conn.execute("SELECT * FROM penalty_settings").fetchall()
-        result = []
-        for s in settings:
-            result.append({
-                'tukio': s['tukio'],
-                'penalty_utoro': s['penalty_utoro'],
-                'penalty_kwa_dakika': s['penalty_kwa_dakika'],
-                'siku_za_kudouble': s['siku_za_kudouble']
-            })
+        result = [{'tukio': s['tukio'], 'penalty_utoro': s['penalty_utoro'], 'penalty_kwa_dakika': s['penalty_kwa_dakika'], 'siku_za_kudouble': s['siku_za_kudouble']} for s in settings]
         return jsonify(result)
-@app.template_filter('format_number')
-def format_number(value):
-    try:
-        return f"{int(value):,}"
-    except:
-        return str(value)
-        # ============ ADA CALENDAR ROUTES ============
 
-@app.route('/ada')
-def ada_redirect():
+@app.route('/api/mahudhurio/penalty_list')
+def api_penalty_list():
     if 'user_id' not in session:
-        return redirect(url_for('login'))
-    return redirect(url_for('ada_calendar'))
+        return jsonify({'success': False, 'error': 'Not logged in'})
     
     with get_db() as conn:
-        # Get current settings
+        conn.execute("DELETE FROM mahudhurio_penalties WHERE id NOT IN (SELECT MIN(id) FROM mahudhurio_penalties GROUP BY member_id, tarehe_penalty, tukio)")
+        conn.commit()
+        
+        penalties = conn.execute("""
+            SELECT p.id as penalty_id, p.member_id, p.penalty_amount, p.penalty_type, p.tukio,
+                   p.tarehe_penalty, p.remaining_amount, w.jina, w.sauti,
+                   (10 - CAST((julianday('now') - julianday(p.tarehe_penalty)) AS INTEGER)) as days_until_double
+            FROM mahudhurio_penalties p JOIN wanakwaya w ON p.member_id = w.id
+            WHERE (p.imelipwa = 0 OR p.imelipwa IS NULL) AND (p.remaining_amount > 0 OR p.remaining_amount IS NULL)
+            GROUP BY p.member_id, p.tukio ORDER BY p.tarehe_penalty DESC
+        """).fetchall()
+        
+        all_penalties = []
+        for p in penalties:
+            remaining = p['remaining_amount'] if p['remaining_amount'] and p['remaining_amount'] > 0 else p['penalty_amount']
+            voice = p['sauti']
+            prefix = {'Soprano': 'S', 'Alto': 'A', 'Tenor': 'T', 'Bass': 'B'}.get(voice, 'X')
+            count = conn.execute("SELECT COUNT(*) as c FROM wanakwaya WHERE sauti = ? AND id <= ? AND status = 'active'", (voice, p['member_id'])).fetchone()
+            member_number = f"{prefix}{str(count['c']).zfill(3)}"
+            days_until = p['days_until_double'] if p['days_until_double'] and p['days_until_double'] >= 0 else 10
+            
+            all_penalties.append({
+                'penalty_id': p['penalty_id'], 'member_id': p['member_id'], 'jina': p['jina'],
+                'sauti': p['sauti'], 'member_number': member_number, 'penalty_amount': p['penalty_amount'],
+                'penalty_type': p['penalty_type'], 'tukio': p['tukio'], 'tarehe_penalty': p['tarehe_penalty'],
+                'days_until_double': days_until, 'remaining_amount': remaining
+            })
+        
+        return jsonify({'success': True, 'penalties': all_penalties})
+
+@app.route('/api/mahudhurio/pay_penalty', methods=['POST'])
+def api_pay_penalty():
+    if 'user_id' not in session:
+        return jsonify({'success': False, 'error': 'Not logged in'})
+    
+    data = request.json
+    penalty_id = data.get('penalty_id')
+    member_id = data.get('member_id')
+    amount = float(data.get('amount', 0))
+    note = data.get('note', 'Malipo ya penalty')
+    
+    if amount <= 0:
+        return jsonify({'success': False, 'message': 'Kiasi lazima kiwe kikubwa'})
+    
+    with get_db() as conn:
+        penalty = conn.execute("SELECT id, penalty_amount, remaining_amount, imelipwa FROM mahudhurio_penalties WHERE id = ?", (penalty_id,)).fetchone()
+        if not penalty:
+            return jsonify({'success': False, 'message': 'Penalty haipatikani'})
+        if penalty['imelipwa'] == 1:
+            return jsonify({'success': False, 'message': 'Penalty tayari imelipwa'})
+        
+        remaining = penalty['remaining_amount'] or penalty['penalty_amount']
+        if amount >= remaining:
+            new_remaining, imelipwa, message = 0, 1, f'Penalty imelipwa kikamilifu! TSh {amount:,.0f}'
+        else:
+            new_remaining, imelipwa, message = remaining - amount, 0, f'Malipo ya TSh {amount:,.0f} yamepokelewa. Deni: TSh {new_remaining:,.0f}'
+        
+        conn.execute("UPDATE mahudhurio_penalties SET remaining_amount = ?, imelipwa = ? WHERE id = ?", (new_remaining, imelipwa, penalty_id))
+        receipt_no = f'PNL-{datetime.now().strftime("%Y%m%d%H%M%S")}-{member_id}'
+        conn.execute("INSERT INTO penalty_payments (penalty_id, member_id, amount, note, receipt_no, tarehe) VALUES (?, ?, ?, ?, ?, date('now'))", (penalty_id, member_id, amount, note, receipt_no))
+        conn.execute("INSERT INTO mapato (chanzo, kiasi, maelezo, tarehe) VALUES (?, ?, ?, date('now'))", (f'Penalty - {receipt_no}', amount, f'Malipo ya penalty kutoka member #{member_id}'))
+        conn.commit()
+        
+        return jsonify({'success': True, 'message': message, 'remaining': new_remaining, 'receipt_no': receipt_no})
+
+@app.route('/api/mahudhurio/frequent_offenders')
+def api_frequent_offenders():
+    if 'user_id' not in session:
+        return jsonify({'success': False, 'error': 'Not logged in'})
+    
+    with get_db() as conn:
+        offenders_by_voice = {}
+        for voice in ['Soprano', 'Alto', 'Tenor', 'Bass']:
+            offenders = conn.execute("""
+                SELECT w.id, w.jina, w.sauti, COUNT(p.id) as offence_count, SUM(p.penalty_amount) as total_penalty, SUM(p.remaining_amount) as remaining_debt
+                FROM wanakwaya w JOIN mahudhurio_penalties p ON w.id = p.member_id
+                WHERE w.sauti = ? AND p.imelipwa = 0 GROUP BY w.id
+                ORDER BY offence_count DESC, remaining_debt DESC LIMIT 5
+            """, (voice,)).fetchall()
+            if len(offenders) == 0:
+                offenders = conn.execute("""
+                    SELECT w.id, w.jina, w.sauti, COUNT(d.id) as offence_count, SUM(d.penalty) as total_penalty, SUM(d.penalty) as remaining_debt
+                    FROM wanakwaya w JOIN mahudhurio_detailed d ON w.id = d.mwanakwaya_id
+                    WHERE w.sauti = ? AND d.penalty > 0 AND d.penalty IS NOT NULL GROUP BY w.id
+                    ORDER BY offence_count DESC, remaining_debt DESC LIMIT 5
+                """, (voice,)).fetchall()
+            offenders_by_voice[voice] = [dict(o) for o in offenders]
+        
+        return jsonify({'success': True, 'offenders': offenders_by_voice})
+
+# ============ ADA CALENDAR ROUTES ============
+
+@app.route('/ada/calendar')
+def ada_calendar():
+    if 'user_id' not in session:
+        return redirect(url_for('login'))
+    
+    year = request.args.get('year', type=int)
+    if not year:
+        year = datetime.now().year
+    
+    with get_db() as conn:
         settings = conn.execute("SELECT * FROM ada_settings ORDER BY id DESC LIMIT 1").fetchone()
         if not settings:
             settings = {'kiasi_kwa_mwezi': 5000, 'tarehe_penalty': 15, 'penalty_asilimia': 10}
         
-        current_year = datetime.now().year
-        
-        # Generate calendar entries for current year if not exists
         for month in range(1, 13):
-            existing = conn.execute("SELECT * FROM ada_calendar WHERE mwaka = ? AND mwezi = ? LIMIT 1", 
-                                   (current_year, month)).fetchone()
+            existing = conn.execute("SELECT * FROM ada_calendar WHERE mwaka = ? AND mwezi = ? LIMIT 1", (year, month)).fetchone()
             if not existing:
                 wanakwaya = conn.execute("SELECT id FROM wanakwaya WHERE status = 'active'").fetchall()
                 for w in wanakwaya:
-                    conn.execute('''INSERT INTO ada_calendar (mwanakwaya_id, mwaka, mwezi, kiasi_kinachotakiwa, imelipwa)
-                                VALUES (?, ?, ?, ?, 0)''',
-                                (w['id'], current_year, month, settings['kiasi_kwa_mwezi']))
+                    conn.execute("INSERT INTO ada_calendar (mwanakwaya_id, mwaka, mwezi, kiasi_kinachotakiwa, imelipwa) VALUES (?, ?, ?, ?, 0)", (w['id'], year, month, settings['kiasi_kwa_mwezi']))
                 conn.commit()
         
-        # Get all members grouped by voice
         members_by_voice = {}
         for voice in ['Soprano', 'Alto', 'Tenor', 'Bass']:
-            members = conn.execute('''
-                SELECT w.id, w.jina, w.simu, w.sauti,
-                       COALESCE(c.kiasi_kinachotakiwa, ?) as kiasi_kwa_mwezi
-                FROM wanakwaya w
-                LEFT JOIN ada_calendar c ON w.id = c.mwanakwaya_id AND c.mwaka = ? AND c.mwezi = 1
-                WHERE w.sauti = ? AND w.status = 'active'
-                ORDER BY w.jina
-            ''', (settings['kiasi_kwa_mwezi'], current_year, voice)).fetchall()
-            members_by_voice[voice] = members
+            members = conn.execute("SELECT w.id, w.jina, w.simu, w.sauti FROM wanakwaya w WHERE w.sauti = ? AND w.status = 'active' ORDER BY w.jina", (voice,)).fetchall()
+            members_list = []
+            for idx, m in enumerate(members, 1):
+                prefix = {'Soprano': 'S', 'Alto': 'A', 'Tenor': 'T', 'Bass': 'B'}.get(voice, 'X')
+                member_number = f"{prefix}{str(idx).zfill(3)}"
+                members_list.append({'id': m['id'], 'jina': m['jina'], 'simu': m['simu'], 'sauti': m['sauti'], 'member_number': member_number})
+            members_by_voice[voice] = members_list
         
-        # Get all payment data for current year
         payment_data = {}
-        records = conn.execute('''
-            SELECT mwanakwaya_id, mwezi, kiasi_kilicholipwa, imelipwa, overpayment, receipt_no, tarehe_malipo
-            FROM ada_calendar
-            WHERE mwaka = ?
-        ''', (current_year,)).fetchall()
-        
+        records = conn.execute("SELECT mwanakwaya_id, mwezi, kiasi_kilicholipwa, imelipwa, overpayment, receipt_no, tarehe_malipo FROM ada_calendar WHERE mwaka = ?", (year,)).fetchall()
         for rec in records:
             if rec['mwanakwaya_id'] not in payment_data:
                 payment_data[rec['mwanakwaya_id']] = {}
             payment_data[rec['mwanakwaya_id']][rec['mwezi']] = {
-                'kilicholipwa': rec['kiasi_kilicholipwa'],
-                'imelipwa': rec['imelipwa'],
-                'overpayment': rec['overpayment'],
-                'receipt_no': rec['receipt_no'],
-                'tarehe_malipo': rec['tarehe_malipo']
+                'kilicholipwa': rec['kiasi_kilicholipwa'], 'imelipwa': rec['imelipwa'],
+                'overpayment': rec['overpayment'], 'receipt_no': rec['receipt_no'], 'tarehe_malipo': rec['tarehe_malipo']
             }
         
-        months = ['Januari', 'Februari', 'Machi', 'Aprili', 'Mei', 'Juni', 
-                  'Julai', 'Agosti', 'Septemba', 'Oktoba', 'Novemba', 'Desemba']
+        months = ['Januari', 'Februari', 'Machi', 'Aprili', 'Mei', 'Juni', 'Julai', 'Agosti', 'Septemba', 'Oktoba', 'Novemba', 'Desemba']
     
-    return render_template('ada_calendar.html', 
-                         members_by_voice=members_by_voice,
-                         payment_data=payment_data,
-                         months=months,
-                         current_year=current_year,
-                         settings=settings)
+    return render_template('ada_calendar.html', members_by_voice=members_by_voice, payment_data=payment_data, months=months, current_year=year, settings=settings)
 
 @app.route('/api/ada/get_month_data', methods=['POST'])
 def api_get_month_data():
@@ -1602,7 +1663,6 @@ def api_get_month_data():
         record = conn.execute("SELECT * FROM ada_calendar WHERE mwanakwaya_id = ? AND mwaka = ? AND mwezi = ?", (member_id, mwaka, mwezi)).fetchone()
         member = conn.execute("SELECT id, jina, sauti, simu FROM wanakwaya WHERE id = ?", (member_id,)).fetchone()
         
-        # Generate member number on the fly
         voice = member['sauti']
         prefix = {'Soprano': 'S', 'Alto': 'A', 'Tenor': 'T', 'Bass': 'B'}.get(voice, 'X')
         count = conn.execute("SELECT COUNT(*) as c FROM wanakwaya WHERE sauti = ? AND id <= ? AND status = 'active'", (voice, member_id)).fetchone()
@@ -1611,43 +1671,14 @@ def api_get_month_data():
         if not record:
             settings = conn.execute("SELECT * FROM ada_settings ORDER BY id DESC LIMIT 1").fetchone()
             kiasi = settings['kiasi_kwa_mwezi'] if settings else 5000
-            return jsonify({
-                'success': True,
-                'member': {
-                    'jina': member['jina'], 
-                    'sauti': member['sauti'], 
-                    'simu': member['simu'],
-                    'member_number': member_number
-                },
-                'record': {
-                    'kiasi_kinachotakiwa': kiasi,
-                    'kiasi_kilicholipwa': 0,
-                    'imelipwa': 0,
-                    'overpayment': 0
-                },
-                'previous_debt': 0
-            })
+            return jsonify({'success': True, 'member': {'jina': member['jina'], 'sauti': member['sauti'], 'simu': member['simu'], 'member_number': member_number}, 'record': {'kiasi_kinachotakiwa': kiasi, 'kiasi_kilicholipwa': 0, 'imelipwa': 0, 'overpayment': 0}, 'previous_debt': 0})
         
-        # Get previous months debt
         previous_debt = conn.execute("SELECT SUM(kiasi_kinachotakiwa - kiasi_kilicholipwa) as debt FROM ada_calendar WHERE mwanakwaya_id = ? AND mwaka = ? AND mwezi < ? AND (kiasi_kinachotakiwa - kiasi_kilicholipwa) > 0", (member_id, mwaka, mwezi)).fetchone()
         
         return jsonify({
             'success': True,
-            'member': {
-                'jina': member['jina'],
-                'sauti': member['sauti'],
-                'simu': member['simu'],
-                'member_number': member_number
-            },
-            'record': {
-                'id': record['id'],
-                'kiasi_kinachotakiwa': record['kiasi_kinachotakiwa'],
-                'kiasi_kilicholipwa': record['kiasi_kilicholipwa'],
-                'imelipwa': record['imelipwa'],
-                'overpayment': record['overpayment'],
-                'receipt_no': record['receipt_no'],
-                'tarehe_malipo': record['tarehe_malipo']
-            },
+            'member': {'jina': member['jina'], 'sauti': member['sauti'], 'simu': member['simu'], 'member_number': member_number},
+            'record': {'id': record['id'], 'kiasi_kinachotakiwa': record['kiasi_kinachotakiwa'], 'kiasi_kilicholipwa': record['kiasi_kilicholipwa'], 'imelipwa': record['imelipwa'], 'overpayment': record['overpayment'], 'receipt_no': record['receipt_no'], 'tarehe_malipo': record['tarehe_malipo']},
             'previous_debt': previous_debt['debt'] if previous_debt and previous_debt['debt'] else 0
         })
 
@@ -1735,33 +1766,19 @@ def api_get_voice_stats():
     mwezi = data.get('mwezi')
     
     with get_db() as conn:
-        # Get all members of this voice
-        members = conn.execute('''
-            SELECT id FROM wanakwaya WHERE sauti = ? AND status = 'active'
-        ''', (voice,)).fetchall()
-        
+        members = conn.execute("SELECT id FROM wanakwaya WHERE sauti = ? AND status = 'active'", (voice,)).fetchall()
         total_members = len(members)
         if total_members == 0:
             return jsonify({'success': True, 'percentage': 0, 'total_members': 0})
         
-        # Get payment data for this month
-        paid_count = 0
-        partial_count = 0
-        unpaid_count = 0
-        total_amount = 0
-        paid_amount = 0
+        paid_count = partial_count = unpaid_count = 0
+        total_amount = paid_amount = 0
         
         for member in members:
-            record = conn.execute('''
-                SELECT kiasi_kinachotakiwa, kiasi_kilicholipwa, imelipwa
-                FROM ada_calendar
-                WHERE mwanakwaya_id = ? AND mwaka = ? AND mwezi = ?
-            ''', (member['id'], mwaka, mwezi)).fetchone()
-            
+            record = conn.execute("SELECT kiasi_kinachotakiwa, kiasi_kilicholipwa, imelipwa FROM ada_calendar WHERE mwanakwaya_id = ? AND mwaka = ? AND mwezi = ?", (member['id'], mwaka, mwezi)).fetchone()
             if record:
                 total_amount += record['kiasi_kinachotakiwa']
                 paid_amount += record['kiasi_kilicholipwa']
-                
                 if record['imelipwa'] == 1:
                     paid_count += 1
                 elif record['imelipwa'] == 2:
@@ -1770,101 +1787,13 @@ def api_get_voice_stats():
                     unpaid_count += 1
             else:
                 unpaid_count += 1
-                # Get default amount
                 settings = conn.execute("SELECT * FROM ada_settings ORDER BY id DESC LIMIT 1").fetchone()
                 default_amount = settings['kiasi_kwa_mwezi'] if settings else 5000
                 total_amount += default_amount
         
         percentage = (paid_amount / total_amount * 100) if total_amount > 0 else 0
         
-        return jsonify({
-            'success': True,
-            'percentage': percentage,
-            'total_members': total_members,
-            'paid_count': paid_count,
-            'partial_count': partial_count,
-            'unpaid_count': unpaid_count,
-            'total_amount': total_amount,
-            'paid_amount': paid_amount
-        })
-@app.route('/ada/calendar')
-def ada_calendar():
-    if 'user_id' not in session:
-        return redirect(url_for('login'))
-    
-    # Get year from query parameter
-    year = request.args.get('year', type=int)
-    if not year:
-        year = datetime.now().year
-    
-    with get_db() as conn:
-        settings = conn.execute("SELECT * FROM ada_settings ORDER BY id DESC LIMIT 1").fetchone()
-        if not settings:
-            settings = {'kiasi_kwa_mwezi': 5000, 'tarehe_penalty': 15, 'penalty_asilimia': 10}
-        
-        # Generate calendar entries for selected year if not exists
-        for month in range(1, 13):
-            existing = conn.execute("SELECT * FROM ada_calendar WHERE mwaka = ? AND mwezi = ? LIMIT 1", 
-                                   (year, month)).fetchone()
-            if not existing:
-                wanakwaya = conn.execute("SELECT id FROM wanakwaya WHERE status = 'active'").fetchall()
-                for w in wanakwaya:
-                    conn.execute('''INSERT INTO ada_calendar (mwanakwaya_id, mwaka, mwezi, kiasi_kinachotakiwa, imelipwa)
-                                VALUES (?, ?, ?, ?, 0)''',
-                                (w['id'], year, month, settings['kiasi_kwa_mwezi']))
-                conn.commit()
-        
-        # Get all members grouped by voice
-        members_by_voice = {}
-        for voice in ['Soprano', 'Alto', 'Tenor', 'Bass']:
-            members = conn.execute('''
-                SELECT w.id, w.jina, w.simu, w.sauti
-                FROM wanakwaya w
-                WHERE w.sauti = ? AND w.status = 'active'
-                ORDER BY w.jina
-            ''', (voice,)).fetchall()
-            
-            members_list = []
-            for idx, m in enumerate(members, 1):
-                prefix = {'Soprano': 'S', 'Alto': 'A', 'Tenor': 'T', 'Bass': 'B'}.get(voice, 'X')
-                member_number = f"{prefix}{str(idx).zfill(3)}"
-                members_list.append({
-                    'id': m['id'],
-                    'jina': m['jina'],
-                    'simu': m['simu'],
-                    'sauti': m['sauti'],
-                    'member_number': member_number
-                })
-            members_by_voice[voice] = members_list
-        
-        # Get all payment data for selected year
-        payment_data = {}
-        records = conn.execute('''
-            SELECT mwanakwaya_id, mwezi, kiasi_kilicholipwa, imelipwa, overpayment, receipt_no, tarehe_malipo
-            FROM ada_calendar
-            WHERE mwaka = ?
-        ''', (year,)).fetchall()
-        
-        for rec in records:
-            if rec['mwanakwaya_id'] not in payment_data:
-                payment_data[rec['mwanakwaya_id']] = {}
-            payment_data[rec['mwanakwaya_id']][rec['mwezi']] = {
-                'kilicholipwa': rec['kiasi_kilicholipwa'],
-                'imelipwa': rec['imelipwa'],
-                'overpayment': rec['overpayment'],
-                'receipt_no': rec['receipt_no'],
-                'tarehe_malipo': rec['tarehe_malipo']
-            }
-        
-        months = ['Januari', 'Februari', 'Machi', 'Aprili', 'Mei', 'Juni', 
-                  'Julai', 'Agosti', 'Septemba', 'Oktoba', 'Novemba', 'Desemba']
-    
-    return render_template('ada_calendar.html', 
-                         members_by_voice=members_by_voice,
-                         payment_data=payment_data,
-                         months=months,
-                         current_year=year,
-                         settings=settings)
+        return jsonify({'success': True, 'percentage': percentage, 'total_members': total_members, 'paid_count': paid_count, 'partial_count': partial_count, 'unpaid_count': unpaid_count, 'total_amount': total_amount, 'paid_amount': paid_amount})
 
 @app.route('/api/ada/get_settings', methods=['GET'])
 def api_get_settings():
@@ -1875,12 +1804,7 @@ def api_get_settings():
         settings = conn.execute("SELECT * FROM ada_settings ORDER BY id DESC LIMIT 1").fetchone()
         if not settings:
             settings = {'kiasi_kwa_mwezi': 5000, 'tarehe_penalty': 15, 'penalty_asilimia': 10}
-        
-        return jsonify({
-            'kiasi_kwa_mwezi': settings['kiasi_kwa_mwezi'],
-            'tarehe_penalty': settings['tarehe_penalty'],
-            'penalty_asilimia': settings['penalty_asilimia']
-        })
+        return jsonify({'kiasi_kwa_mwezi': settings['kiasi_kwa_mwezi'], 'tarehe_penalty': settings['tarehe_penalty'], 'penalty_asilimia': settings['penalty_asilimia']})
 
 @app.route('/api/ada/update_settings', methods=['POST'])
 def api_update_settings():
@@ -1894,15 +1818,9 @@ def api_update_settings():
     
     with get_db() as conn:
         now = datetime.now()
-        conn.execute('''INSERT INTO ada_settings (kiasi_kwa_mwezi, tarehe_penalty, penalty_asilimia, mwaka, mwezi, imeanzishwa)
-                    VALUES (?, ?, ?, ?, ?, ?)''',
-                    (kiasi_kwa_mwezi, tarehe_penalty, penalty_asilimia, now.year, now.month, now.date()))
+        conn.execute("INSERT INTO ada_settings (kiasi_kwa_mwezi, tarehe_penalty, penalty_asilimia, mwaka, mwezi, imeanzishwa) VALUES (?, ?, ?, ?, ?, ?)", (kiasi_kwa_mwezi, tarehe_penalty, penalty_asilimia, now.year, now.month, now.date()))
         conn.commit()
-    
-    return jsonify({'success': True, 'message': 'Mipangilio imehifadhiwa'})
-
-# ============ RUN APP ============
-
+        return jsonify({'success': True, 'message': 'Mipangilio imehifadhiwa'})
 
 @app.route('/api/wanakwaya/details/<int:id>')
 def api_wanakwaya_details(id):
@@ -1910,273 +1828,29 @@ def api_wanakwaya_details(id):
         return jsonify({'error': 'Not logged in'}), 401
     
     with get_db() as conn:
-        member = conn.execute('''
-            SELECT w.*, 
-                   COALESCE(SUM(a.kiasi_kinachotakiwa), 0) as total_fees,
-                   COALESCE(SUM(m.kiasi), 0) as paid_fees
+        member = conn.execute("""
+            SELECT w.*, COALESCE(SUM(a.kiasi_kinachotakiwa), 0) as total_fees, COALESCE(SUM(m.kiasi), 0) as paid_fees
             FROM wanakwaya w
             LEFT JOIN ada_monthly a ON a.mwanakwaya_id = w.id AND a.mwaka = strftime('%Y', 'now')
             LEFT JOIN ada_malipo m ON m.mwanakwaya_id = w.id
-            WHERE w.id = ?
-            GROUP BY w.id
-        ''', (id,)).fetchone()
+            WHERE w.id = ? GROUP BY w.id
+        """, (id,)).fetchone()
         
         if member:
             return jsonify(dict(member))
         return jsonify({'error': 'Member not found'}), 404
 
-# ========== PENALTY LIST APIs ==========
-
-@app.route('/api/mahudhurio/pay/<int:penalty_id>', methods=['POST'])
-def api_pay_penalty_by_id(penalty_id):
-    if 'user_id' not in session:
-        return jsonify({'success': False, 'message': 'Unauthorized'}), 401
-    
-    with get_db() as conn:
-        # Get penalty details
-        penalty = conn.execute('''
-            SELECT p.*, w.jina, w.sauti 
-            FROM mahudhurio_penalties p
-            JOIN wanakwaya w ON p.member_id = w.id
-            WHERE p.id = ?
-        ''', (penalty_id,)).fetchone()
-        
-        if not penalty:
-            return jsonify({'success': False, 'message': 'Penalty haipatikani'}), 404
-        
-        if penalty['imelipwa'] == 1:
-            return jsonify({'success': False, 'message': 'Penalty hii tayari imelipwa'}), 400
-        
-        # Lipa penalty nzima
-        amount = penalty['remaining_amount'] if penalty['remaining_amount'] > 0 else penalty['penalty_amount']
-        receipt_no = f'PNL-{datetime.now().strftime("%Y%m%d%H%M%S")}-{penalty["member_id"]}'
-        
-        # Update penalty
-        conn.execute('''
-            UPDATE mahudhurio_penalties 
-            SET remaining_amount = 0, imelipwa = 1
-            WHERE id = ?
-        ''', (penalty_id,))
-        
-        # Record payment
-        conn.execute('''
-            INSERT INTO penalty_payments (penalty_id, member_id, amount, note, receipt_no, tarehe)
-            VALUES (?, ?, ?, ?, ?, date('now'))
-        ''', (penalty_id, penalty['member_id'], amount, f'Malipo kamili ya penalty', receipt_no))
-        
-        # Record in mapato
-        conn.execute('''
-            INSERT INTO mapato (chanzo, kiasi, maelezo, tarehe)
-            VALUES (?, ?, ?, date('now'))
-        ''', (f'Penalty - {receipt_no}', amount, f'Malipo ya penalty kutoka member #{penalty["member_id"]}'))
-        
-        conn.commit()
-        
-        return jsonify({
-            'success': True,
-            'message': f'Penalty imelipwa kikamilifu! TSh {amount:,.0f}',
-            'receipt_no': receipt_no
-        })
-@app.route('/api/mahudhurio/penalty_list')
-def api_penalty_list():
-    if 'user_id' not in session:
-        return jsonify({'success': False, 'error': 'Not logged in'})
-    
-    with get_db() as conn:
-        # First, clean up any duplicate penalties
-        conn.execute('''
-            DELETE FROM mahudhurio_penalties 
-            WHERE id NOT IN (
-                SELECT MIN(id) 
-                FROM mahudhurio_penalties 
-                GROUP BY member_id, tarehe_penalty, tukio
-            )
-        ''')
-        conn.commit()
-        
-        # Get all active penalties grouped properly
-        penalties = conn.execute('''
-            SELECT 
-                p.id as penalty_id,
-                p.member_id,
-                p.penalty_amount,
-                p.penalty_type,
-                p.tukio,
-                p.tarehe_penalty,
-                p.remaining_amount,
-                w.jina,
-                w.sauti,
-                CAST((julianday('now') - julianday(p.tarehe_penalty)) AS INTEGER) as days_passed,
-                (10 - CAST((julianday('now') - julianday(p.tarehe_penalty)) AS INTEGER)) as days_until_double
-            FROM mahudhurio_penalties p
-            JOIN wanakwaya w ON p.member_id = w.id
-            WHERE (p.imelipwa = 0 OR p.imelipwa IS NULL)
-                AND (p.remaining_amount > 0 OR p.remaining_amount IS NULL)
-            GROUP BY p.member_id, p.tukio
-            ORDER BY p.tarehe_penalty DESC
-        ''').fetchall()
-        
-        all_penalties = []
-        for p in penalties:
-            remaining = p['remaining_amount'] if p['remaining_amount'] and p['remaining_amount'] > 0 else p['penalty_amount']
-            
-            # Generate member number
-            voice = p['sauti']
-            prefix = {'Soprano': 'S', 'Alto': 'A', 'Tenor': 'T', 'Bass': 'B'}.get(voice, 'X')
-            count = conn.execute("SELECT COUNT(*) as c FROM wanakwaya WHERE sauti = ? AND id <= ? AND status = 'active'", (voice, p['member_id'])).fetchone()
-            member_number = f"{prefix}{str(count['c']).zfill(3)}"
-            
-            days_until = p['days_until_double']
-            if days_until is None:
-                days_until = 10
-            elif days_until < 0:
-                days_until = 0
-            
-            all_penalties.append({
-                'penalty_id': p['penalty_id'],
-                'member_id': p['member_id'],
-                'jina': p['jina'],
-                'sauti': p['sauti'],
-                'member_number': member_number,
-                'penalty_amount': p['penalty_amount'],
-                'penalty_type': p['penalty_type'],
-                'tukio': p['tukio'],
-                'tarehe_penalty': p['tarehe_penalty'],
-                'days_until_double': days_until,
-                'remaining_amount': remaining
-            })
-        
-        return jsonify({
-            'success': True,
-            'penalties': all_penalties
-        })
-
-@app.route('/api/mahudhurio/pay_penalty', methods=['POST'])
-def api_pay_penalty():
-    if 'user_id' not in session:
-        return jsonify({'success': False, 'error': 'Not logged in'})
-    
-    data = request.json
-    penalty_id = data.get('penalty_id')
-    member_id = data.get('member_id')
-    amount = float(data.get('amount', 0))
-    note = data.get('note', 'Malipo ya penalty')
-    
-    if amount <= 0:
-        return jsonify({'success': False, 'message': 'Kiasi lazima kiwe kikubwa kuliko sifuri'})
-    
-    with get_db() as conn:
-        # First check if penalty exists in mahudhurio_penalties
-        penalty = conn.execute('''
-            SELECT id, penalty_amount, remaining_amount, imelipwa, member_id
-            FROM mahudhurio_penalties 
-            WHERE id = ?
-        ''', (penalty_id,)).fetchone()
-        
-        if not penalty:
-            return jsonify({'success': False, 'message': 'Penalty haipatikani kwenye database'})
-        
-        if penalty['imelipwa'] == 1:
-            return jsonify({'success': False, 'message': 'Penalty hii tayari imelipwa'})
-        
-        remaining = penalty['remaining_amount'] or penalty['penalty_amount']
-        
-        if amount >= remaining:
-            new_remaining = 0
-            imelipwa = 1
-            message = f'Penalty imelipwa kikamilifu! TSh {amount:,.0f}'
-        else:
-            new_remaining = remaining - amount
-            imelipwa = 0
-            message = f'Malipo ya TSh {amount:,.0f} yamepokelewa. Deni lililobaki: TSh {new_remaining:,.0f}'
-        
-        # Update mahudhurio_penalties
-        conn.execute('''
-            UPDATE mahudhurio_penalties 
-            SET remaining_amount = ?, imelipwa = ?
-            WHERE id = ?
-        ''', (new_remaining, imelipwa, penalty_id))
-        
-        # Generate receipt
-        receipt_no = f'PNL-{datetime.now().strftime("%Y%m%d%H%M%S")}-{member_id}'
-        
-        # Record payment
-        conn.execute('''
-            INSERT INTO penalty_payments (penalty_id, member_id, amount, note, receipt_no, tarehe)
-            VALUES (?, ?, ?, ?, ?, date('now'))
-        ''', (penalty_id, member_id, amount, note, receipt_no))
-        
-        # Record in mapato
-        conn.execute('''
-            INSERT INTO mapato (chanzo, kiasi, maelezo, tarehe)
-            VALUES (?, ?, ?, date('now'))
-        ''', (f'Penalty - {receipt_no}', amount, f'Malipo ya penalty kutoka member #{member_id}'))
-        
-        conn.commit()
-        
-        return jsonify({
-            'success': True,
-            'message': message,
-            'remaining': new_remaining,
-            'receipt_no': receipt_no
-        })
-
-@app.route('/api/mahudhurio/frequent_offenders')
-def api_frequent_offenders():
-    if 'user_id' not in session:
-        return jsonify({'success': False, 'error': 'Not logged in'})
-    
-    with get_db() as conn:
-        offenders_by_voice = {}
-        voices = ['Soprano', 'Alto', 'Tenor', 'Bass']
-        
-        for voice in voices:
-            # Get from mahudhurio_penalties
-            offenders = conn.execute('''
-                SELECT 
-                    w.id,
-                    w.jina,
-                    w.sauti,
-                    COUNT(p.id) as offence_count,
-                    SUM(p.penalty_amount) as total_penalty,
-                    SUM(p.remaining_amount) as remaining_debt
-                FROM wanakwaya w
-                JOIN mahudhurio_penalties p ON w.id = p.member_id
-                WHERE w.sauti = ? AND p.imelipwa = 0
-                GROUP BY w.id
-                ORDER BY offence_count DESC, remaining_debt DESC
-                LIMIT 5
-            ''', (voice,)).fetchall()
-            
-            # If no penalties in mahudhurio_penalties, check mahudhurio_detailed
-            if len(offenders) == 0:
-                offenders = conn.execute('''
-                    SELECT 
-                        w.id,
-                        w.jina,
-                        w.sauti,
-                        COUNT(d.id) as offence_count,
-                        SUM(d.penalty) as total_penalty,
-                        SUM(d.penalty) as remaining_debt
-                    FROM wanakwaya w
-                    JOIN mahudhurio_detailed d ON w.id = d.mwanakwaya_id
-                    WHERE w.sauti = ? AND d.penalty > 0 AND d.penalty IS NOT NULL
-                    GROUP BY w.id
-                    ORDER BY offence_count DESC, remaining_debt DESC
-                    LIMIT 5
-                ''', (voice,)).fetchall()
-            
-            offenders_by_voice[voice] = [dict(o) for o in offenders]
-        
-        return jsonify({
-            'success': True,
-            'offenders': offenders_by_voice
-        })
+@app.template_filter('format_number')
+def format_number(value):
+    try:
+        return f"{int(value):,}"
+    except:
+        return str(value)
 
 if __name__ == '__main__':
-    print("\n" + "="*50)
-    print("ðŸš€ MFUMO WA KWAYA MT. BONIFASI")
-    print("ðŸ“ http://127.0.0.1:5000")
-    print("ðŸ‘¤ admin | ðŸ”‘ admin123")
-    print("="*50 + "\n")
+    print("\n" + "=" * 50)
+    print("🚀 MFUMO WA KWAYA MT. BONIFASI")
+    print("📍 http://127.0.0.1:5000")
+    print("👤 admin | 🔑 admin123")
+    print("=" * 50 + "\n")
     app.run(debug=True, port=5000)
