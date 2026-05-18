@@ -1,0 +1,227 @@
+{% extends "base.html" %}
+
+{% block title %}User Management - Kwaya Mt. Bonifasi{% endblock %}
+
+{% block content %}
+<style>
+    .users-container {
+        max-width: 1200px;
+        margin: 0 auto;
+        padding: 20px;
+    }
+    
+    .users-header {
+        background: linear-gradient(135deg, #1a2a6e, #2a3a7e);
+        padding: 25px 30px;
+        border-radius: 20px;
+        color: white;
+        margin-bottom: 25px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+    }
+    
+    .add-user-btn {
+        background: linear-gradient(135deg, #28a745, #1e7e34);
+        color: white;
+        border: none;
+        padding: 12px 25px;
+        border-radius: 40px;
+        cursor: pointer;
+        font-weight: bold;
+    }
+    
+    .users-table {
+        background: white;
+        border-radius: 20px;
+        padding: 20px;
+        box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+        overflow-x: auto;
+    }
+    
+    .users-table table {
+        width: 100%;
+        border-collapse: collapse;
+    }
+    
+    .users-table th {
+        background: #1a2a6e;
+        color: white;
+        padding: 12px;
+        text-align: left;
+    }
+    
+    .users-table td {
+        padding: 10px;
+        border-bottom: 1px solid #eee;
+    }
+    
+    .role-badge {
+        padding: 4px 12px;
+        border-radius: 20px;
+        font-size: 11px;
+        font-weight: bold;
+        display: inline-block;
+    }
+    .role-admin { background: #dc3545; color: white; }
+    .role-treasurer { background: #fd7e14; color: white; }
+    .role-conductor { background: #28a745; color: white; }
+    .role-viewer { background: #6c757d; color: white; }
+    
+    .action-btn {
+        background: none;
+        border: none;
+        cursor: pointer;
+        font-size: 18px;
+        margin: 0 5px;
+    }
+    
+    .modal {
+        display: none;
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(0,0,0,0.7);
+        z-index: 2000;
+        justify-content: center;
+        align-items: center;
+    }
+    .modal.active { display: flex; }
+    .modal-content {
+        background: white;
+        border-radius: 25px;
+        width: 90%;
+        max-width: 500px;
+    }
+    .modal-header {
+        background: linear-gradient(135deg, #1a2a6e, #2a3a7e);
+        color: #FFD700;
+        padding: 18px 25px;
+        border-radius: 25px 25px 0 0;
+        display: flex;
+        justify-content: space-between;
+    }
+    .modal-body { padding: 25px; }
+    .form-group { margin-bottom: 20px; }
+    .form-group label { display: block; font-weight: bold; margin-bottom: 8px; color: #1a2a6e; }
+    .form-group input, .form-group select {
+        width: 100%;
+        padding: 12px;
+        border: 2px solid #e0e0e0;
+        border-radius: 12px;
+    }
+    .submit-btn {
+        background: linear-gradient(135deg, #28a745, #1e7e34);
+        color: white;
+        width: 100%;
+        padding: 14px;
+        border: none;
+        border-radius: 40px;
+        font-weight: bold;
+        cursor: pointer;
+    }
+</style>
+
+<div class="users-container">
+    <div class="users-header">
+        <h1>👥 USER MANAGEMENT</h1>
+        <button class="add-user-btn" onclick="openAddUserModal()">➕ Ongeza Mtumiaji</button>
+    </div>
+    
+    <div class="users-table">
+        <table>
+            <thead>
+                <tr><th>ID</th><th>Jina Kamili</th><th>Username</th><th>Role</th><th>Last Login</th><th>Actions</th></tr>
+            </thead>
+            <tbody id="usersTableBody"><tr><td colspan="6" style="text-align:center;">Loading...<\/td></tr></tbody>
+        </table>
+    </div>
+</div>
+
+<div id="userModal" class="modal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h2 id="modalTitle">👤 Ongeza Mtumiaji</h2>
+            <button onclick="closeUserModal()" style="background:none; border:none; color:#FFD700; font-size:24px;">&times;</button>
+        </div>
+        <div class="modal-body">
+            <form id="userForm">
+                <input type="hidden" id="userId">
+                <div class="form-group"><label>Jina Kamili</label><input type="text" id="fullName" required></div>
+                <div class="form-group"><label>Username</label><input type="text" id="username" required></div>
+                <div class="form-group"><label>Password</label><input type="password" id="password" placeholder="Acha tupu kama unataka kubaki sawa"></div>
+                <div class="form-group"><label>Role</label><select id="roleId"><option value="1">Admin</option><option value="2">Treasurer</option><option value="3">Conductor</option><option value="4">Viewer</option></select></div>
+                <button type="submit" class="submit-btn">💾 Hifadhi</button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+async function loadUsers() {
+    const response = await fetch('/api/users');
+    const data = await response.json();
+    if (data.success) {
+        document.getElementById('usersTableBody').innerHTML = data.users.map(u => `
+            <tr><td>${u.id}</td><td>${u.full_name || '-'}</td><td>${u.username}</td>
+            <td><span class="role-badge role-${u.role_name.toLowerCase()}">${u.role_name}</span></td>
+            <td>${u.last_login || '-'}</td>
+            <td><button class="action-btn" onclick="editUser(${u.id})">✏️</button><button class="action-btn" onclick="deleteUser(${u.id})">🗑️</button></td>
+        </table>`).join('');
+    }
+}
+
+function openAddUserModal() {
+    document.getElementById('modalTitle').innerText = '👤 Ongeza Mtumiaji';
+    document.getElementById('userForm').reset();
+    document.getElementById('userId').value = '';
+    document.getElementById('userModal').classList.add('active');
+}
+function closeUserModal() { document.getElementById('userModal').classList.remove('active'); }
+
+async function editUser(id) {
+    const response = await fetch(`/api/users/${id}`);
+    const data = await response.json();
+    if (data.success) {
+        document.getElementById('modalTitle').innerText = '✏️ Hariri Mtumiaji';
+        document.getElementById('userId').value = data.user.id;
+        document.getElementById('fullName').value = data.user.full_name || '';
+        document.getElementById('username').value = data.user.username;
+        document.getElementById('roleId').value = data.user.role_id;
+        document.getElementById('password').value = '';
+        document.getElementById('userModal').classList.add('active');
+    }
+}
+
+async function deleteUser(id) {
+    if (confirm('Je, una uhakika unataka kufuta mtumiaji huyu?')) {
+        const response = await fetch(`/api/users/${id}`, { method: 'DELETE' });
+        const result = await response.json();
+        if (result.success) { alert('Mtumiaji amefutwa!'); loadUsers(); }
+        else { alert('Error: ' + result.message); }
+    }
+}
+
+document.getElementById('userForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const userId = document.getElementById('userId').value;
+    const data = {
+        full_name: document.getElementById('fullName').value,
+        username: document.getElementById('username').value,
+        password: document.getElementById('password').value,
+        role_id: parseInt(document.getElementById('roleId').value)
+    };
+    const url = userId ? `/api/users/${userId}` : '/api/users';
+    const method = userId ? 'PUT' : 'POST';
+    const response = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+    const result = await response.json();
+    if (result.success) { alert(result.message); closeUserModal(); loadUsers(); }
+    else { alert('Error: ' + result.message); }
+});
+
+loadUsers();
+</script>
+{% endblock %}

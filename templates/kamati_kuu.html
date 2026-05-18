@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+
+{% block title %}Kamati Kuu - Kwaya Mt. Bonifasi{% endblock %}
+
+{% block content %}
+<style>
+    .committee-container {
+        max-width: 1200px;
+        margin: 0 auto;
+        padding: 20px;
+    }
+    
+    .committee-header {
+        background: linear-gradient(135deg, #1a2a6e, #2a3a7e);
+        padding: 25px 30px;
+        border-radius: 20px;
+        color: white;
+        margin-bottom: 25px;
+    }
+    
+    .committee-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+        gap: 20px;
+    }
+    
+    .committee-card {
+        background: white;
+        border-radius: 16px;
+        padding: 20px;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        text-align: center;
+    }
+    
+    .committee-icon {
+        font-size: 50px;
+        margin-bottom: 10px;
+    }
+    
+    .committee-name {
+        font-size: 18px;
+        font-weight: bold;
+        color: #1a2a6e;
+    }
+    
+    .committee-role {
+        color: #dc3545;
+        font-size: 14px;
+        margin: 5px 0;
+    }
+    
+    .committee-desc {
+        color: #666;
+        font-size: 12px;
+    }
+</style>
+
+<div class="committee-container">
+    <div class="committee-header">
+        <h1>🏛️ KAMATI KUU</h1>
+        <p>Wajumbe wa kamati ya kwaya</p>
+    </div>
+    
+    <div class="committee-grid">
+        <div class="committee-card">
+            <div class="committee-icon">👨‍💼</div>
+            <div class="committee-name">John Mushi</div>
+            <div class="committee-role">Mwenyekiti</div>
+            <div class="committee-desc">Mratibu mkuu</div>
+        </div>
+        
+        <div class="committee-card">
+            <div class="committee-icon">👩‍💼</div>
+            <div class="committee-name">Maria John</div>
+            <div class="committee-role">Mweka Hazina</div>
+            <div class="committee-desc">Fedha na mapato</div>
+        </div>
+        
+        <div class="committee-card">
+            <div class="committee-icon">📋</div>
+            <div class="committee-name">Anna Peter</div>
+            <div class="committee-role">Katibu</div>
+            <div class="committee-desc">Kumbukumbu</div>
+        </div>
+        
+        <div class="committee-card">
+            <div class="committee-icon">🎵</div>
+            <div class="committee-name">Peter Massawe</div>
+            <div class="committee-role">Kondakta</div>
+            <div class="committee-desc">Mazoezi na uimbaji</div>
+        </div>
+        
+        <div class="committee-card">
+            <div class="committee-icon">📢</div>
+            <div class="committee-name">James Mboi</div>
+            <div class="committee-role">Msemaji</div>
+            <div class="committee-desc">Mawasiliano</div>
+        </div>
+    </div>
+</div>
+{% endblock %}

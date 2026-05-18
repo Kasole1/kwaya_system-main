@@ -209,7 +209,13 @@
     <!-- Stats Cards -->
     <div class="stats-grid">
         <div class="stat-card">
-            <div class="stat-number">{{ wanakwaya_count }}</div>
+            <div class="stat-number">{{ wanakwaya_count }}</div>        
+        <!-- Ripoti Card -->
+        <div style="background: linear-gradient(135deg, #17a2b8, #138496); border-radius: 20px; padding: 25px; margin: 15px; text-align: center; cursor: pointer;" onclick="location.href='/ripoti'">
+            <div style="font-size: 50px;">📊</div>
+            <div style="font-size: 24px; font-weight: bold; color: white;">Ripoti</div>
+            <div style="font-size: 14px; color: rgba(255,255,255,0.8); margin-top: 8px;">Takwimu za mahudhurio na mapato</div>
+        </div>
             <div class="stat-label">Jumla ya Wanakwaya</div>
         </div>
         <div class="stat-card">
@@ -230,6 +236,7 @@
             <a href="{{ url_for('ratiba_ongezwa_wimbo') }}" class="action-btn">🎵 Ongeza Wimbo</a>
             <a href="{{ url_for('ratiba_tengeneza') }}" class="action-btn">📅 Tengeneza Ratiba</a>
             <a href="{{ url_for('mahudhurio_enhanced') }}" class="action-btn">📋 Rekodi Mahudhurio</a>
+            <a href="/ripoti" class="menu-item"><div class="menu-icon">📊</div><div class="menu-title"Ripoti</div> <div class="menu-desc">Takwimu na analytics</div></a>
         </div>
     </div>
     
@@ -249,6 +256,22 @@
             <h4>📖 Ukurasa wa Siku</h4>
             <p class="quote-text">"Mwimbieni Bwana wimbo mpya, mwimbieni Bwana, dunia yote!" - Zaburi 96:1</p>
         </div>
+        <a href="/ripoti" class="dashboard-card" style="background: linear-gradient(135deg, #17a2b8, #138496); text-decoration: none; display: inline-block; padding: 20px; border-radius: 16px; margin: 10px; color: white; width: 200px; text-align: center;">
+        <div style="font-size: 40px;">📊</div>
+        <div style="font-size: 18px; font-weight: bold;">Ripoti</div>
+        <div style="font-size: 12px; margin-top: 5px;">Takwimu na analytics</div>
+    </a>
+        <div class="dashboard-card" onclick="location.href='/ripoti'" style="cursor: pointer; background: linear-gradient(135deg, #17a2b8, #138496);">
+        <div class="card-icon">📊</div>
+        <div class="card-title">Ripoti na Analytics</div>
+        <div class="card-value">Takwimu za mahudhurio na mapato</div>
+        <div class="card-desc">Angalia ripoti za kina</div>
     </div>
+    <div style="background: linear-gradient(135deg, #6f42c1, #9b59b6); border-radius: 20px; padding: 25px; margin: 15px; text-align: center; cursor: pointer; display: inline-block; width: 220px;" onclick="location.href='/users'">
+        <div style="font-size: 50px;">👥</div>
+        <div style="font-size: 18px; font-weight: bold; color: white;">User Management</div>
+        <div style="font-size: 12px; color: rgba(255,255,255,0.8); margin-top: 8px;">Weka na kudhibiti watumiaji</div>
+    </div>
+</div>
 </div>
 {% endblock %}

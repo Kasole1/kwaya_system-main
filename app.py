@@ -19,6 +19,57 @@ def get_db():
     conn = sqlite3.connect(DATABASE)
     conn.row_factory = sqlite3.Row
     return conn
+# ============ PERMISSIONS DECORATOR ============
+
+def has_permission(permission):
+    """Check if current user has specific permission"""
+    if 'user_id' not in session:
+        return False
+    
+    with get_db() as conn:
+        user = conn.execute('SELECT role_id FROM watumiaji WHERE id = ?', (session['user_id'],)).fetchone()
+        if not user:
+            return False
+        
+        # Admin has all permissions
+        if user['role_id'] == 1:
+            return True
+        
+        perm = conn.execute('SELECT id FROM user_permissions WHERE role_id = ? AND permission = ?', (user['role_id'], permission)).fetchone()
+        return perm is not None
+
+def require_permission(permission):
+    """Decorator to require permission for a route"""
+    from functools import wraps
+    
+    def decorator(f):
+        @wraps(f)
+        def decorated_function(*args, **kwargs):
+            if 'user_id' not in session:
+                flash('Tafadhali ingia kwanza!', 'warning')
+                return redirect(url_for('login'))
+            
+            if not has_permission(permission):
+                flash('Huna ruhusa ya kufanya hii!', 'error')
+                return redirect(url_for('dashboard'))
+            
+            return f(*args, **kwargs)
+        return decorated_function
+    return decorator
+
+def get_user_role():
+    """Get current user's role name"""
+    if 'user_id' not in session:
+        return None
+    
+    with get_db() as conn:
+        user = conn.execute('''
+            SELECT w.*, r.name as role_name, r.level 
+            FROM watumiaji w
+            JOIN user_roles r ON w.role_id = r.id
+            WHERE w.id = ?
+        ''', (session['user_id'],)).fetchone()
+        return user
 
 def init_db():
     with get_db() as conn:
@@ -258,6 +309,71 @@ def init_db():
             updated_at DATE DEFAULT CURRENT_DATE
         )''')
         
+        # User roles table
+        conn.execute('''CREATE TABLE IF NOT EXISTS user_roles (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT UNIQUE NOT NULL,
+            description TEXT,
+            level INTEGER DEFAULT 1
+        )''')
+        
+        # User permissions table
+        conn.execute('''CREATE TABLE IF NOT EXISTS user_permissions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            role_id INTEGER NOT NULL,
+            permission TEXT NOT NULL,
+            FOREIGN KEY (role_id) REFERENCES user_roles(id)
+        )''')
+        
+        # Update watumiaji table to include role_id
+        # First check if column exists, if not add it
+        cursor = conn.execute("PRAGMA table_info(watumiaji)")
+        columns = [col[1] for col in cursor.fetchall()]
+        if 'role_id' not in columns:
+            conn.execute('ALTER TABLE watumiaji ADD COLUMN role_id INTEGER DEFAULT 1')
+        if 'full_name' not in columns:
+            conn.execute('ALTER TABLE watumiaji ADD COLUMN full_name TEXT')
+        if 'last_login' not in columns:
+            conn.execute('ALTER TABLE watumiaji ADD COLUMN last_login DATETIME')
+        
+        # Insert default roles
+        default_roles = [
+            (1, 'Admin', 'Full access to everything', 100),
+            (2, 'Treasurer', 'Manage income, ada, penalties', 80),
+            (3, 'Conductor', 'Record attendance only', 50),
+            (4, 'Viewer', 'View only', 10)
+        ]
+        for role in default_roles:
+            conn.execute('INSERT OR IGNORE INTO user_roles (id, name, description, level) VALUES (?, ?, ?, ?)', role)
+        
+        # Insert default permissions
+        default_permissions = [
+            (1, 'view_dashboard'),
+            (1, 'view_wanakwaya'), (1, 'edit_wanakwaya'), (1, 'delete_wanakwaya'),
+            (1, 'view_mahudhurio'), (1, 'edit_mahudhurio'),
+            (1, 'view_mapato'), (1, 'edit_mapato'), (1, 'delete_mapato'),
+            (1, 'view_ada'), (1, 'edit_ada'), (1, 'delete_ada'),
+            (1, 'view_penalty'), (1, 'edit_penalty'), (1, 'delete_penalty'),
+            (1, 'view_ripoti'), (1, 'export_ripoti'),
+            (1, 'manage_users'), (1, 'manage_roles'),
+            (2, 'view_dashboard'),
+            (2, 'view_wanakwaya'),
+            (2, 'view_mahudhurio'), (2, 'edit_mahudhurio'),
+            (2, 'view_mapato'), (2, 'edit_mapato'),
+            (2, 'view_ada'), (2, 'edit_ada'),
+            (2, 'view_penalty'), (2, 'edit_penalty'),
+            (2, 'view_ripoti'), (2, 'export_ripoti'),
+            (3, 'view_dashboard'),
+            (3, 'view_wanakwaya'),
+            (3, 'view_mahudhurio'), (3, 'edit_mahudhurio'),
+            (4, 'view_dashboard'), (4, 'view_wanakwaya'), (4, 'view_mahudhurio'),
+            (4, 'view_mapato'), (4, 'view_ada'), (4, 'view_penalty'), (4, 'view_ripoti')
+        ]
+        for perm in default_permissions:
+            conn.execute('INSERT OR IGNORE INTO user_permissions (role_id, permission) VALUES (?, ?)', perm)
+        
+        # Update admin user to have role_id = 1
+        conn.execute("UPDATE watumiaji SET role_id = 1 WHERE username = 'admin'")
         # Insert default penalty settings if not exists
         default_settings = [
             ('Misa', 20000, 1000, 10),
@@ -1840,12 +1956,200 @@ def api_wanakwaya_details(id):
             return jsonify(dict(member))
         return jsonify({'error': 'Member not found'}), 404
 
+# ============ RIPOTI NA ANALYTICS ============
+
+@app.route('/ripoti')
+def ripoti_page():
+    if 'user_id' not in session:
+        return redirect(url_for('login'))
+    return render_template('ripoti.html')
+
+@app.route('/api/ripoti/data')
+def api_ripoti_data():
+    if 'user_id' not in session:
+        return jsonify({'success': False, 'message': 'Unauthorized'}), 401
+    
+    start_date = request.args.get('start', '2026-01-01')
+    end_date = request.args.get('end', '2026-12-31')
+    voice = request.args.get('voice', 'all')
+    
+    with get_db() as conn:
+        voice_filter = ""
+        if voice != 'all':
+            voice_filter = f"AND w.sauti = '{voice}'"
+        
+                # Attendance data by month - fix ambiguous column
+        attendance_data = conn.execute(f"""
+            SELECT strftime('%Y-%m', d.tarehe) as month,
+                   COUNT(*) as total_attendance,
+                   SUM(CASE WHEN d.status = 'present' THEN 1 ELSE 0 END) as present_count,
+                   ROUND(CAST(SUM(CASE WHEN d.status = 'present' THEN 1 ELSE 0 END) AS FLOAT) / COUNT(*) * 100, 1) as percentage
+            FROM mahudhurio_detailed d
+            JOIN wanakwaya w ON d.mwanakwaya_id = w.id
+            WHERE d.tarehe BETWEEN ? AND ? AND w.status = 'active' {voice_filter}
+            GROUP BY strftime('%Y-%m', d.tarehe)
+            ORDER BY month
+        """, (start_date, end_date)).fetchall()
+        
+        # Income data by month
+        income_data = conn.execute("""
+            SELECT strftime('%Y-%m', date) as month, SUM(amount) as total_income
+            FROM mapato_records r
+            JOIN mapato_sources s ON r.source_id = s.id
+            WHERE date BETWEEN ? AND ?
+            GROUP BY strftime('%Y-%m', date)
+            ORDER BY month
+        """, (start_date, end_date)).fetchall()
+        
+        # Income by source
+        source_income = conn.execute("""
+            SELECT s.name, SUM(r.amount) as total
+            FROM mapato_records r
+            JOIN mapato_sources s ON r.source_id = s.id
+            WHERE date BETWEEN ? AND ?
+            GROUP BY s.name
+            ORDER BY total DESC
+        """, (start_date, end_date)).fetchall()
+        
+        # Active members count
+        active_members = conn.execute("SELECT COUNT(*) as count FROM wanakwaya WHERE status = 'active'").fetchone()
+        
+        # Combine data
+        months = sorted(list(set([a['month'] for a in attendance_data] + [i['month'] for i in income_data])))
+        attendance_dict = {a['month']: {'total': a['total_attendance'], 'percentage': a['percentage']} for a in attendance_data}
+        income_dict = {i['month']: i['total_income'] for i in income_data}
+        
+        attendance_vals = []
+        income_vals = []
+        monthly_data = []
+        
+        for month in months:
+            att = attendance_dict.get(month, {'total': 0, 'percentage': 0})
+            inc = income_dict.get(month, 0)
+            attendance_vals.append(att['total'])
+            income_vals.append(inc)
+            monthly_data.append({
+                'month': month,
+                'attendance': att['total'],
+                'percentage': att['percentage'],
+                'income': inc,
+                'penalty': 0
+            })
+        
+        total_attendance = sum(attendance_vals)
+        total_income = sum(income_vals)
+        
+        return jsonify({
+            'success': True,
+            'months': months,
+            'attendance_data': attendance_vals,
+            'income_data': income_vals,
+            'income_labels': [s['name'] for s in source_income],
+            'income_by_source': [s['total'] for s in source_income],
+            'monthly_data': monthly_data,
+            'stats': {
+                'total_attendance': total_attendance,
+                'total_income': total_income,
+                'total_penalty': 0,
+                'active_members': active_members['count']
+            }
+        })
+
 @app.template_filter('format_number')
 def format_number(value):
     try:
         return f"{int(value):,}"
     except:
         return str(value)
+
+# ============ USER MANAGEMENT APIs ============
+
+@app.route('/users')
+def users_page():
+    if 'user_id' not in session:
+        return redirect(url_for('login'))
+    return render_template('users.html')
+
+@app.route('/api/users')
+def api_get_users():
+    if 'user_id' not in session:
+        return jsonify({'success': False, 'message': 'Unauthorized'}), 401
+    
+    with get_db() as conn:
+        users = conn.execute('''
+            SELECT w.id, w.username, w.full_name, w.role_id, r.name as role_name, w.last_login
+            FROM watumiaji w JOIN user_roles r ON w.role_id = r.id ORDER BY w.id
+        ''').fetchall()
+        return jsonify({'success': True, 'users': [dict(u) for u in users]})
+
+@app.route('/api/users/<int:id>')
+def api_get_user(id):
+    if 'user_id' not in session:
+        return jsonify({'success': False, 'message': 'Unauthorized'}), 401
+    
+    with get_db() as conn:
+        user = conn.execute('SELECT id, username, full_name, role_id FROM watumiaji WHERE id = ?', (id,)).fetchone()
+        if not user:
+            return jsonify({'success': False, 'message': 'User not found'}), 404
+        return jsonify({'success': True, 'user': dict(user)})
+
+@app.route('/api/users', methods=['POST'])
+def api_create_user():
+    if 'user_id' not in session:
+        return jsonify({'success': False, 'message': 'Unauthorized'}), 401
+    
+    data = request.json
+    username = data.get('username')
+    password = data.get('password')
+    full_name = data.get('full_name', '')
+    role_id = data.get('role_id', 4)
+    
+    if not username or not password:
+        return jsonify({'success': False, 'message': 'Username na password zinahitajika'}), 400
+    
+    with get_db() as conn:
+        existing = conn.execute('SELECT id FROM watumiaji WHERE username = ?', (username,)).fetchone()
+        if existing:
+            return jsonify({'success': False, 'message': 'Username tayari ipo'}), 400
+        
+        conn.execute('INSERT INTO watumiaji (username, password, full_name, role_id) VALUES (?, ?, ?, ?)',
+                    (username, generate_password_hash(password), full_name, role_id))
+        conn.commit()
+        return jsonify({'success': True, 'message': 'Mtumiaji ameongezwa'})
+
+@app.route('/api/users/<int:id>', methods=['PUT'])
+def api_update_user(id):
+    if 'user_id' not in session:
+        return jsonify({'success': False, 'message': 'Unauthorized'}), 401
+    
+    data = request.json
+    username = data.get('username')
+    password = data.get('password')
+    full_name = data.get('full_name', '')
+    role_id = data.get('role_id', 4)
+    
+    with get_db() as conn:
+        if password:
+            conn.execute('UPDATE watumiaji SET username = ?, password = ?, full_name = ?, role_id = ? WHERE id = ?',
+                        (username, generate_password_hash(password), full_name, role_id, id))
+        else:
+            conn.execute('UPDATE watumiaji SET username = ?, full_name = ?, role_id = ? WHERE id = ?',
+                        (username, full_name, role_id, id))
+        conn.commit()
+        return jsonify({'success': True, 'message': 'Mtumiaji amehaririwa'})
+
+@app.route('/api/users/<int:id>', methods=['DELETE'])
+def api_delete_user(id):
+    if 'user_id' not in session:
+        return jsonify({'success': False, 'message': 'Unauthorized'}), 401
+    
+    if id == session['user_id']:
+        return jsonify({'success': False, 'message': 'Huwezi kujifuta mwenyewe!'}), 400
+    
+    with get_db() as conn:
+        conn.execute('DELETE FROM watumiaji WHERE id = ?', (id,))
+        conn.commit()
+        return jsonify({'success': True, 'message': 'Mtumiaji amefutwa'})
 
 if __name__ == '__main__':
     print("\n" + "=" * 50)

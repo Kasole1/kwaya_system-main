@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+
+{% block title %}Assets - Kwaya Mt. Bonifasi{% endblock %}
+
+{% block content %}
+<style>
+    .assets-container {
+        max-width: 1200px;
+        margin: 0 auto;
+        padding: 20px;
+    }
+    
+    .assets-header {
+        background: linear-gradient(135deg, #1a2a6e, #2a3a7e);
+        padding: 25px 30px;
+        border-radius: 20px;
+        color: white;
+        margin-bottom: 25px;
+    }
+    
+    .assets-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+        gap: 25px;
+    }
+    
+    .asset-card {
+        background: white;
+        border-radius: 20px;
+        padding: 20px;
+        box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+    }
+    
+    .asset-icon {
+        font-size: 50px;
+        text-align: center;
+        margin-bottom: 15px;
+    }
+    
+    .asset-title {
+        font-size: 20px;
+        font-weight: bold;
+        color: #1a2a6e;
+        text-align: center;
+        margin-bottom: 15px;
+    }
+    
+    .asset-list {
+        list-style: none;
+        padding: 0;
+    }
+    
+    .asset-list li {
+        padding: 8px 0;
+        border-bottom: 1px solid #eee;
+        display: flex;
+        justify-content: space-between;
+    }
+    
+    .asset-value {
+        color: #28a745;
+        font-weight: bold;
+    }
+</style>
+
+<div class="assets-container">
+    <div class="assets-header">
+        <h1>🎵 ASSETS ZA KWAYA</h1>
+        <p>Vifaa, vyombo na mali za kwaya</p>
+    </div>
+    
+    <div class="assets-grid">
+        <div class="asset-card">
+            <div class="asset-icon">🎹</div>
+            <div class="asset-title">Vyombo vya Muziki</div>
+            <ul class="asset-list">
+                <li><span>Piano/Keyboard</span><span class="asset-value">1</span></li>
+                <li><span>Gitaa</span><span class="asset-value">2</span></li>
+                <li><span>Drum set</span><span class="asset-value">1</span></li>
+                <li><span>Mikrofoni</span><span class="asset-value">4</span></li>
+            </ul>
+        </div>
+        
+        <div class="asset-card">
+            <div class="asset-icon">👕</div>
+            <div class="asset-title">Mavazi</div>
+            <ul class="asset-list">
+                <li><span>Kanzu</span><span class="asset-value">25</span></li>
+                <li><span>T-Shirts</span><span class="asset-value">50</span></li>
+                <li><span>Vitambaa vya shingo</span><span class="asset-value">30</span></li>
+            </ul>
+        </div>
+        
+        <div class="asset-card">
+            <div class="asset-icon">📚</div>
+            <div class="asset-title">Vitabu na Nyimbo</div>
+            <ul class="asset-list">
+                <li><span>Vitabu vya nyimbo</span><span class="asset-value">100+</span></li>
+                <li><span>CD/DVD</span><span class="asset-value">50</span></li>
+                <li><span>Nota za muziki</span><span class="asset-value">200+</span></li>
+            </ul>
+        </div>
+        
+        <div class="asset-card">
+            <div class="asset-icon">🎤</div>
+            <div class="asset-title">Vifaa vya Sauti</div>
+            <ul class="asset-list">
+                <li><span>Speaker</span><span class="asset-value">2</span></li>
+                <li><span>Amplifier</span><span class="asset-value">1</span></li>
+                <li><span>Mikrofoni wireless</span><span class="asset-value">2</span></li>
+            </ul>
+        </div>
+    </div>
+</div>
+{% endblock %}
